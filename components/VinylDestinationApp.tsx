@@ -242,10 +242,7 @@ function LibraryWorkspace({
     .map((r) => r.id)
     .sort()
     .join("|");
-  const needDiscovery =
-    view === "discover" ||
-    (view === "search" && !searchQuery) ||
-    (view === "collection" && !owned.length);
+  const needDiscovery = view === "discover";
   useEffect(() => {
     if (!ready || !needDiscovery || !session.discogs) return;
     const controller = new AbortController();
@@ -531,7 +528,7 @@ function LibraryWorkspace({
     activeCount = view === "wishlist" ? wanted.length : owned.length;
   const barcodeQuery = view === "search" ? normalizeBarcode(searchQuery) : null;
   const catalogList =
-    view === "search" && searchQuery
+    view === "search"
       ? barcodeQuery
         ? groupBarcodeResults(searchResults, barcodeQuery)
         : searchResults
@@ -543,8 +540,7 @@ function LibraryWorkspace({
   const setupRecord = setup
     ? records.find((record) => record.id === setup.id)
     : undefined;
-  const catalogLoading =
-    view === "search" && searchQuery ? searchBusy : discoveryBusy;
+  const catalogLoading = view === "search" ? searchBusy : discoveryBusy;
   const cardProps = {
     records: recordMap,
     pending,
@@ -611,7 +607,7 @@ function LibraryWorkspace({
             onClick={() => navigate("search")}
           >
             <Search size={17} />
-            Search / Scan
+            Search
           </button>
         </nav>
         <div className="sidebar-bottom">
@@ -822,7 +818,7 @@ function LibraryWorkspace({
               username={session.username}
             />
           )}
-          {!ready ? (
+          {view === "search" && !searchQuery ? null : !ready ? (
             error ? (
               <div className="empty-state">
                 <Library size={30} strokeWidth={1} />
@@ -885,28 +881,6 @@ function LibraryWorkspace({
                   </button>
                 </div>
               </div>
-              {view === "collection" && (
-                <>
-                  <div className="section-heading">
-                    <h2>Recommendations</h2>
-                    <button
-                      className="text-button"
-                      onClick={() => navigate("discover")}
-                    >
-                      Explore records <ArrowRight size={14} />
-                    </button>
-                  </div>
-                  {discoveryBusy && !discovery.length ? (
-                    <SkeletonGrid />
-                  ) : (
-                    <RecordGrid
-                      {...cardProps}
-                      catalogs={visibleDiscovery.slice(0, 8)}
-                      listen
-                    />
-                  )}
-                </>
-              )}
             </>
           ) : (
             <>
@@ -914,11 +888,9 @@ function LibraryWorkspace({
                 <h2>
                   {view === "discover"
                     ? "Recommendations"
-                    : searchQuery
-                      ? barcodeQuery
-                        ? "Album matches"
-                        : `Results for “${searchQuery}”`
-                      : "Recommendations"}
+                    : barcodeQuery
+                      ? "Album matches"
+                      : `Results for “${searchQuery}”`}
                 </h2>
                 {view === "discover" ? (
                   <button
@@ -976,7 +948,7 @@ function LibraryWorkspace({
                   {...cardProps}
                   catalogs={catalogList}
                   dismissible={view === "discover" && owned.length > 0}
-                  listen={view === "discover" || !searchQuery}
+                  listen={view === "discover"}
                   wishlistFirst={view === "discover"}
                 />
               ) : (
@@ -1020,7 +992,7 @@ function LibraryWorkspace({
               <button onClick={() => setRetry((r) => r + 1)}>Try again</button>
             </div>
           )}
-          <SourceCredits />
+          {(view !== "search" || searchQuery) && <SourceCredits />}
         </div>
       </main>
       {toast && (
