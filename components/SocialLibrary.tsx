@@ -137,15 +137,17 @@ export function SocialActions({
     );
   return (
     <div className="social-record-actions">
-      <button
-        className={`button primary ${record?.wanted ? "selected" : ""}`}
-        aria-pressed={!!record?.wanted}
-        disabled={busy}
-        onClick={() => void state.act(catalog, "wanted")}
-      >
-        <Heart size={15} fill={record?.wanted ? "currentColor" : "none"} />
-        {record?.wanted ? "Wishlisted" : "Wishlist"}
-      </button>
+      {(!record?.owned || record.wanted) && (
+        <button
+          className={`button primary ${record?.wanted ? "selected" : ""}`}
+          aria-pressed={!!record?.wanted}
+          disabled={busy}
+          onClick={() => void state.act(catalog, "wanted")}
+        >
+          <Heart size={15} fill={record?.wanted ? "currentColor" : "none"} />
+          {record?.wanted ? "Wishlisted" : "Wishlist"}
+        </button>
+      )}
       <button
         className="button"
         aria-label={

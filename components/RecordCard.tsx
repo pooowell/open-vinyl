@@ -22,9 +22,11 @@ export function RecordActions({
   onAction: (action: LibraryAction) => void;
   wishlistFirst?: boolean;
 }) {
-  const actions = wishlistFirst
-    ? (["wanted", "owned"] as const)
-    : (["owned", "wanted"] as const);
+  const actions = (
+    wishlistFirst
+      ? (["wanted", "owned"] as const)
+      : (["owned", "wanted"] as const)
+  ).filter((action) => action !== "wanted" || !record?.owned || record.wanted);
   return (
     <div className={`record-actions${wishlistFirst ? " wishlist-first" : ""}`}>
       {actions.map((action) => (

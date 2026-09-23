@@ -40,10 +40,11 @@ export default function RecordMenu({
   onDismiss?: () => void;
 }) {
   const title = catalog.title;
-  const actions =
+  const actions = (
     collection || wishlistFirst
       ? (["wanted", "owned"] as const)
-      : (["owned", "wanted"] as const);
+      : (["owned", "wanted"] as const)
+  ).filter((action) => action !== "wanted" || !record?.owned || record.wanted);
   const itemCount = actions.length + Number(listen) + Number(!!onDismiss);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
