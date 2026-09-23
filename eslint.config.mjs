@@ -8,6 +8,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     ".next/**",
     "out/**",
+    "output/**",
+    ".playwright-cli/**",
     "build/**",
     "next-env.d.ts"
   ])

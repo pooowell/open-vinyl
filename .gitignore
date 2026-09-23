@@ -6,3 +6,10 @@ coverage
 .env.local
 *.log
 .vercel
+
+.env.*
+!.env.example
+*.tsbuildinfo
+output/
+
+.playwright-cli/

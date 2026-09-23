@@ -1,1150 +1,1294 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDownToLine,
+  ArrowRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
+  Cloud,
+  Compass,
+  Disc3,
+  Grid2X2,
+  Heart,
   Library,
-  ListMusic,
+  List,
+  LoaderCircle,
+  LogOut,
   Plus,
   RefreshCw,
+  Radio,
+  UserRound,
+  Settings,
   Search,
-  ShoppingBag,
-  Sparkles,
-  Upload,
-  X
+  ScanBarcode,
+  SlidersHorizontal,
+  X,
 } from "lucide-react";
-import Image from "next/image";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { amazonVinylSearchUrl, safeDiscogsUrl } from "@/lib/externalLinks";
+import RecordCard from "@/components/RecordCard";
+import CatalogSearch from "@/components/CatalogSearch";
 import {
-  DISCOVER_PAGE_SIZE,
-  INITIAL_DISCOVER_COUNT,
-  nextVisibleAlbumCount,
-  shouldLoadMoreDiscovery
-} from "@/lib/feed";
-import { parseSpotifyFiles } from "@/lib/spotifyImport";
+  discoveryGroups,
+  type DiscoveryGroup,
+  type DiscoveryResult,
+} from "@/lib/discovery";
+import { rememberSearch } from "@/lib/search-history";
+import { albumId } from "@/lib/album";
+import RecordDetail from "@/components/RecordDetail";
+import LibraryTools from "@/components/LibraryTools";
+import SignIn from "@/components/SignIn";
+import GuestHome from "@/components/GuestHome";
 import {
-  buildAlbumCandidates,
-  listByStatus,
-  mergeAlbumLists,
-  rankRecommendations
-} from "@/lib/recommendations";
+  apiRequest,
+  loadRecords,
+  RequestError,
+  saveRecord,
+  savePressing,
+} from "@/lib/library-client";
+import { normalizeBarcode } from "@/lib/barcode";
+import { findLibraryRecord, groupBarcodeResults } from "@/lib/pressings";
 import {
-  defaultLibraryState,
-  loadLibraryState,
-  loadSettings,
-  saveLibraryState,
-  saveSettings,
-  updateAlbumStatus
-} from "@/lib/storage";
-import {
-  applyLocalAlbumState,
-  albumDetailLine,
-  nextSpotlightIndex,
-  previousSpotlightIndex,
-  shouldShowTracklistGhost,
-  visibleAlbumTags
-} from "@/lib/spotlight";
-import { SPOTIFY_IMPORT_STEPS } from "@/lib/spotifyInstructions";
-import type { AlbumDetails, AlbumStatus, DiscogsAlbum, LibraryState, StoredAlbum } from "@/lib/types";
+  applyLibraryAction,
+  catalogIdentity,
+  catalogSchema,
+  newLibraryRecord,
+  workIdentity,
+  type CatalogRecord,
+  type LibraryAction,
+  type LibraryRecord,
+  type SessionInfo,
+} from "@/lib/library";
 
-const APP_BASE_PATH = (process.env.NEXT_PUBLIC_APP_BASE_PATH ?? "").replace(/\/$/, "");
-const DISCOVERY_PAGE_SIZE = 40;
+const BarcodeScanner = dynamic(() => import("@/components/BarcodeScanner"));
+const CopySetup = dynamic(() => import("@/components/CopySetup"));
 
-type View = "discover" | "want" | "collection" | "import" | "search";
-
-const views: Array<{ id: View; label: string; icon: React.ComponentType<{ size?: number }> }> = [
-  { id: "discover", label: "Discover", icon: ListMusic },
-  { id: "want", label: "Wishlist", icon: ShoppingBag },
-  { id: "collection", label: "Collection", icon: Library },
-  { id: "import", label: "Import", icon: Upload },
-  { id: "search", label: "Search", icon: Search }
-];
-
+type View = "collection" | "wishlist" | "discover" | "search";
+type Toast = { message: string; undo?: LibraryRecord; savedVersion?: number };
 export function VinylDestinationApp() {
-  const [state, setState] = useState<LibraryState>(defaultLibraryState);
-  const [activeView, setActiveView] = useState<View>("discover");
-  const [isReady, setIsReady] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-  const [importMessage, setImportMessage] = useState("");
-  const [discoveryStatus, setDiscoveryStatus] = useState("Loading Discogs sections...");
-  const [trending, setTrending] = useState<StoredAlbum[]>([]);
-  const [classics, setClassics] = useState<StoredAlbum[]>([]);
-  const [discoveryPage, setDiscoveryPage] = useState(1);
-  const [hasMoreDiscovery, setHasMoreDiscovery] = useState(true);
-  const [isLoadingMoreDiscovery, setIsLoadingMoreDiscovery] = useState(false);
-  const [visibleDiscoverCount, setVisibleDiscoverCount] = useState(INITIAL_DISCOVER_COUNT);
-  const [spotlightQueue, setSpotlightQueue] = useState<StoredAlbum[]>([]);
-  const [spotlightAlbum, setSpotlightAlbum] = useState<StoredAlbum | null>(null);
-  const [spotlightDetails, setSpotlightDetails] = useState<AlbumDetails | null>(null);
-  const [isSpotlightLoading, setIsSpotlightLoading] = useState(false);
-  const [spotlightError, setSpotlightError] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      const [library, settings] = await Promise.all([
-        loadLibraryState(),
-        Promise.resolve(loadSettings())
-      ]);
-      if (cancelled) return;
-      setState(library);
-      setActiveView(asView(settings.activeView));
-      setIsReady(true);
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isReady) return;
-    saveLibraryState(state);
-  }, [state, isReady]);
-
-  useEffect(() => {
-    saveSettings({ activeView });
-  }, [activeView]);
-
-  const personalized = useMemo(
-    () => rankRecommendations(buildAlbumCandidates(state.tracks, state.albums), state.albums).slice(0, 18),
-    [state.albums, state.tracks]
-  );
-  const owned = useMemo(() => listByStatus(state.albums, "owned"), [state.albums]);
-  const wanted = useMemo(() => listByStatus(state.albums, "want"), [state.albums]);
-  const dismissed = useMemo(() => listByStatus(state.albums, "dismissed"), [state.albums]);
-  const discoverFeed = useMemo(
-    () =>
-      mergeDiscoverFeed([
-        ...personalized.map((album) => withSourceTag(album, "Personalized")),
-        ...trending.map((album) => withSourceTag(album, "Trending")),
-        ...classics.map((album) => withSourceTag(album, "Top 100"))
-      ])
-        .map((album) => applyLocalAlbumState(album, state.albums))
-        .filter((album): album is StoredAlbum => Boolean(album)),
-    [classics, personalized, state.albums, trending]
-  );
-  const visibleDiscoverFeed = useMemo(
-    () => discoverFeed.slice(0, visibleDiscoverCount),
-    [discoverFeed, visibleDiscoverCount]
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadInitialDiscovery() {
-      try {
-        const { trending: nextTrending, classics: nextClassics } = await fetchDiscoveryPage(1);
-        if (cancelled) return;
-
-        setTrending(nextTrending);
-        setClassics(nextClassics);
-        setDiscoveryPage(1);
-        setHasMoreDiscovery(
-          nextTrending.length === DISCOVERY_PAGE_SIZE || nextClassics.length === DISCOVERY_PAGE_SIZE
-        );
-        setDiscoveryStatus("");
-      } catch (error) {
-        if (!cancelled) {
-          setDiscoveryStatus(error instanceof Error ? error.message : "Discogs sections unavailable.");
-        }
-      }
-    }
-
-    loadInitialDiscovery();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  async function refreshDiscovery() {
-    setVisibleDiscoverCount(INITIAL_DISCOVER_COUNT);
-    setDiscoveryPage(1);
-    setHasMoreDiscovery(true);
-    setDiscoveryStatus("Loading Discogs sections...");
-    await loadDiscoveryPage(1, true);
-  }
-
-  async function loadDiscoveryPage(page: number, replace = false) {
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [error, setError] = useState("");
+  const boot = useCallback(async () => {
     try {
-      const { trending: nextTrending, classics: nextClassics } = await fetchDiscoveryPage(page);
-      setTrending((current) => replace ? nextTrending : appendUniqueAlbums(current, nextTrending));
-      setClassics((current) => replace ? nextClassics : appendUniqueAlbums(current, nextClassics));
-      setDiscoveryPage(page);
-      setHasMoreDiscovery(
-        nextTrending.length === DISCOVERY_PAGE_SIZE || nextClassics.length === DISCOVERY_PAGE_SIZE
+      const next = await apiRequest<SessionInfo>("/api/session");
+      setError("");
+      setSession(next);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Couldn’t connect to your library.",
       );
-      setDiscoveryStatus("");
-    } catch (error) {
-      setDiscoveryStatus(error instanceof Error ? error.message : "Discogs sections unavailable.");
     }
-  }
-
+  }, []);
+  // The initial request synchronizes the session with the authentication server.
   useEffect(() => {
-    if (!spotlightAlbum) return;
-    let cancelled = false;
-
-    async function loadDetails(album: StoredAlbum) {
-      setIsSpotlightLoading(true);
-      setSpotlightError("");
-      setSpotlightDetails(null);
-
-      try {
-        const response = await fetchJson<{ details: AlbumDetails }>("/api/discogs/detail", {
-          method: "POST",
-          body: JSON.stringify({ album })
-        });
-        if (!cancelled) setSpotlightDetails(response.details);
-      } catch (error) {
-        if (!cancelled) {
-          setSpotlightError(error instanceof Error ? error.message : "Could not load album details.");
-        }
-      } finally {
-        if (!cancelled) setIsSpotlightLoading(false);
-      }
-    }
-
-    loadDetails(spotlightAlbum);
-    return () => {
-      cancelled = true;
-    };
-  }, [spotlightAlbum]);
-
-  async function loadMoreDiscover() {
-    if (!shouldLoadMoreDiscovery(visibleDiscoverCount, discoverFeed.length)) {
-      setVisibleDiscoverCount((current) => nextVisibleAlbumCount(current, discoverFeed.length));
-      return;
-    }
-
-    if (!hasMoreDiscovery || isLoadingMoreDiscovery) return;
-
-    setIsLoadingMoreDiscovery(true);
-    setVisibleDiscoverCount((current) => current + DISCOVER_PAGE_SIZE);
-    try {
-      await loadDiscoveryPage(discoveryPage + 1);
-    } finally {
-      setIsLoadingMoreDiscovery(false);
-    }
-  }
-
-  async function importFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-
-    setIsImporting(true);
-    setImportMessage("Parsing files locally...");
-
-    try {
-      const result = await parseSpotifyFiles(Array.from(files));
-      const mergedAlbums = mergeAlbumLists(state.albums, result.albums);
-      const nextState = {
-        ...state,
-        albums: mergedAlbums,
-        tracks: [...state.tracks, ...result.tracks],
-        imports: [...result.summaries, ...state.imports]
-      };
-      setState(nextState);
-      setImportMessage(
-        `Imported ${result.tracks.length} tracks and ${result.albums.length} album candidates locally.${
-          result.errors.length ? ` ${result.errors.length} file issue found.` : ""
-        }`
-      );
-      setActiveView("discover");
-      await enrichImportedAlbums(result.albums.slice(0, 24));
-    } catch (error) {
-      setImportMessage(error instanceof Error ? error.message : "Import failed.");
-    } finally {
-      setIsImporting(false);
-    }
-  }
-
-  async function enrichImportedAlbums(albums: StoredAlbum[]) {
-    if (albums.length === 0) return;
-    try {
-      const response = await fetchJson<{ albums: Partial<StoredAlbum>[] }>("/api/discogs/enrich", {
-        method: "POST",
-        body: JSON.stringify({
-          albums: albums.map((album) => ({
-            id: album.id,
-            artist: album.artist,
-            title: album.title
-          }))
-        })
-      });
-
-      setState((current) => {
-        const nextAlbums = { ...current.albums };
-        for (const update of response.albums) {
-          if (!update.id || !nextAlbums[update.id]) continue;
-          nextAlbums[update.id] = {
-            ...nextAlbums[update.id],
-            ...update,
-            lastUpdated: Date.now()
-          };
-        }
-        return { ...current, albums: nextAlbums, updatedAt: Date.now() };
-      });
-    } catch {
-      setImportMessage((message) => `${message} Discogs enrichment can be retried from Discover.`);
-    }
-  }
-
-  function setAlbumStatus(album: StoredAlbum, status: AlbumStatus | undefined) {
-    setState((current) => updateAlbumStatus(current, album, status));
-  }
-
-  const currentTitle = viewTitle(activeView);
-
-  return (
-    <div className="app-shell">
-      <aside className="side-nav">
-        <div className="brand">
-          <Image
-            className="brand-logo"
-            src={`${APP_BASE_PATH}/vinyl-destination-logo-transparent.png`}
-            alt="Vinyl Destination"
-            width={380}
-            height={195}
-            priority
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void boot();
+  }, [boot]);
+  if (!session)
+    return (
+      <main className="boot-screen">
+        <Disc3 size={32} />
+        <span>VINYL DESTINATION</span>
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button className="button" onClick={boot}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <LoaderCircle
+            className="spin"
+            size={18}
+            aria-label="Loading library"
           />
-        </div>
-
-        <nav className="nav-list" aria-label="Vinyl Destination">
-          {views.map((view) => {
-            const Icon = view.icon;
-            return (
-              <button
-                key={view.id}
-                className={`nav-button ${activeView === view.id ? "active" : ""}`}
-                type="button"
-                onClick={() => setActiveView(view.id)}
-              >
-                <Icon size={16} />
-                {view.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="side-stats">
-          <div>
-            <strong>{owned.length}</strong> already own
-          </div>
-          <div>
-            <strong>{wanted.length}</strong> wishlist
-          </div>
-          <div>
-            <strong>{state.tracks.length}</strong> imported tracks
-          </div>
-        </div>
-      </aside>
-
-      <main className="main">
-        <div className="workspace">
-          <header className="topbar">
-            <div>
-              <h2>{currentTitle.title}</h2>
-              {activeView === "collection" ? (
-                <p>
-                  You&apos;ve collected <CountUpNumber value={owned.length} /> records.
-                </p>
-              ) : currentTitle.copy ? (
-                <p>{currentTitle.copy}</p>
-              ) : null}
-            </div>
-            <div className="toolbar">
-              <button className="text-button" type="button" onClick={() => setActiveView("import")}>
-                <Upload size={16} />
-                Import
-              </button>
-              <button className="primary-button" type="button" onClick={() => setActiveView("want")}>
-                <ShoppingBag size={16} />
-                Wishlist
-              </button>
-            </div>
-          </header>
-
-          <div className="content-stack">
-            {activeView === "discover" && (
-              <DiscoverView
-                albums={visibleDiscoverFeed}
-                totalCount={discoverFeed.length}
-                hasMore={visibleDiscoverCount < discoverFeed.length || hasMoreDiscovery}
-                hasPersonalized={personalized.length > 0}
-                discoveryStatus={discoveryStatus}
-                isLoadingMore={isLoadingMoreDiscovery}
-                onRefresh={refreshDiscovery}
-                onImportClick={() => setActiveView("import")}
-                onSpotlight={() => openSpotlight(discoverFeed[0], discoverFeed)}
-                onLoadMore={loadMoreDiscover}
-                onStatus={setAlbumStatus}
-                onOpenAlbum={openSpotlight}
-              />
-            )}
-            {activeView === "want" && (
-              <WantView albums={wanted} onStatus={setAlbumStatus} onOpenAlbum={openSpotlight} />
-            )}
-            {activeView === "collection" && (
-              <CollectionView owned={owned} dismissed={dismissed} onStatus={setAlbumStatus} onOpenAlbum={openSpotlight} />
-            )}
-            {activeView === "import" && (
-              <ImportView
-                isImporting={isImporting}
-                importMessage={importMessage}
-                imports={state.imports}
-                onImport={importFiles}
-              />
-            )}
-            {activeView === "search" && (
-              <SearchView onStatus={setAlbumStatus} onOpenAlbum={openSpotlight} />
-            )}
-          </div>
-        </div>
+        )}
       </main>
-      {spotlightAlbum && (
-        <SpotlightOverlay
-          album={spotlightAlbum}
-          details={spotlightDetails}
-          isLoading={isSpotlightLoading}
-          error={spotlightError}
-          canGoPrevious={previousSpotlightIndex(spotlightQueue, spotlightAlbum.id) >= 0}
-          onClose={() => setSpotlightAlbum(null)}
-          onStatus={(album, status) => {
-            setAlbumStatus(album, status);
-            advanceSpotlight(album.id);
-          }}
-          onDismiss={(album) => {
-            setAlbumStatus(album, "dismissed");
-            advanceSpotlight(album.id);
-          }}
-          onPrevious={() => retreatSpotlight(spotlightAlbum.id)}
-          onNext={() => advanceSpotlight(spotlightAlbum.id)}
-        />
-      )}
-    </div>
-  );
-
-  function openSpotlight(album: StoredAlbum | undefined, queue: StoredAlbum[] = discoverFeed) {
-    if (!album) return;
-    setSpotlightQueue(queue.length ? queue : [album]);
-    setSpotlightAlbum(album);
-  }
-
-  function advanceSpotlight(currentId: string) {
-    const nextIndex = nextSpotlightIndex(spotlightQueue, currentId);
-    if (nextIndex < 0 || spotlightQueue.length <= 1) {
-      setSpotlightAlbum(null);
-      return;
-    }
-    setSpotlightAlbum(spotlightQueue[nextIndex]);
-  }
-
-  function retreatSpotlight(currentId: string) {
-    const previousIndex = previousSpotlightIndex(spotlightQueue, currentId);
-    if (previousIndex < 0 || spotlightQueue.length <= 1) {
-      return;
-    }
-    setSpotlightAlbum(spotlightQueue[previousIndex]);
-  }
-}
-
-function DiscoverView({
-  albums,
-  totalCount,
-  hasMore,
-  hasPersonalized,
-  discoveryStatus,
-  isLoadingMore,
-  onRefresh,
-  onImportClick,
-  onSpotlight,
-  onLoadMore,
-  onOpenAlbum,
-  onStatus
-}: {
-  albums: StoredAlbum[];
-  totalCount: number;
-  hasMore: boolean;
-  hasPersonalized: boolean;
-  discoveryStatus: string;
-  isLoadingMore: boolean;
-  onRefresh: () => void;
-  onImportClick: () => void;
-  onSpotlight: () => void;
-  onLoadMore: () => void | Promise<void>;
-  onOpenAlbum: (album: StoredAlbum, queue: StoredAlbum[]) => void;
-  onStatus: (album: StoredAlbum, status: AlbumStatus | undefined) => void;
-}) {
+    );
+  if (session.mode === "login") return <GuestHome />;
+  if (session.mode !== "cloud" && session.mode !== "local")
+    return <SignIn session={session} onReady={boot} />;
   return (
-    <>
-      {!hasPersonalized && <ImportCta onImportClick={onImportClick} />}
-      <div className="feed-toolbar">
-        {discoveryStatus ? <p className="notice">{discoveryStatus}</p> : <span />}
-        <div className="toolbar">
-          <button
-            className="icon-button"
-            type="button"
-            onClick={onSpotlight}
-            title="Open spotlight"
-            aria-label="Open spotlight"
-            disabled={totalCount === 0}
-          >
-            <Sparkles size={15} />
-          </button>
-          <button className="text-button" type="button" onClick={onRefresh}>
-            <RefreshCw size={15} />
-            Refresh
-          </button>
-        </div>
-      </div>
-      <AlbumGrid albums={albums} onStatus={onStatus} onOpenAlbum={onOpenAlbum} empty="No records loaded." />
-      {hasMore && (
-        <div className="feed-sentinel">
-          <button className="text-button" type="button" onClick={onLoadMore} disabled={isLoadingMore}>
-            {isLoadingMore ? "Loading..." : "Show more"}
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-function ImportCta({ onImportClick }: { onImportClick: () => void }) {
-  return (
-    <section className="import-cta">
-      <div>
-        <h3>Import Spotify data for personal picks</h3>
-        <p>
-          Add official Spotify JSON archives or Exportify CSV/ZIP files. Imports stay local and unlock
-          recommendation tags from your own listening.
-        </p>
-      </div>
-      <button className="primary-button" type="button" onClick={onImportClick}>
-        <Upload size={16} />
-        Import
-      </button>
-    </section>
-  );
-}
-
-function ImportView({
-  isImporting,
-  importMessage,
-  imports,
-  onImport
-}: {
-  isImporting: boolean;
-  importMessage: string;
-  imports: LibraryState["imports"];
-  onImport: (files: FileList | null) => void;
-}) {
-  return (
-    <section className="import-zone">
-      <div className="file-picker-wrap">
-        <label className="file-picker-button">
-          <Upload size={18} />
-          Choose files
-          <input
-            className="visually-hidden"
-            type="file"
-            multiple
-            accept=".json,.csv,.zip,application/json,text/csv,application/zip"
-            onChange={(event) => onImport(event.currentTarget.files)}
-          />
-        </label>
-      </div>
-      <div className="spotify-steps">
-        <h3>Request Spotify data</h3>
-        <ol>
-          {SPOTIFY_IMPORT_STEPS.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        <p>
-          <a href="https://community.spotify.com/t5/Your-Library/How-do-I-export-my-playlists/td-p/5517422" target="_blank" rel="noreferrer">
-            Spotify Community export answer
-          </a>{" "}
-          ·{" "}
-          <a href="https://support.spotify.com/us/article/understanding-your-data/" target="_blank" rel="noreferrer">
-            Spotify data documentation
-          </a>
-        </p>
-      </div>
-      {isImporting && <p className="notice">Parsing files...</p>}
-      {importMessage && <p className="notice">{importMessage}</p>}
-      {imports.length > 0 && (
-        <div className="list-table">
-          {imports.slice(0, 8).map((item) => (
-            <div className="shop-row" key={item.id}>
-              <div>
-                <h4>{item.fileName}</h4>
-                <p>
-                  {item.trackCount} tracks, {item.albumCount} albums
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function SearchView({
-  onStatus,
-  onOpenAlbum
-}: {
-  onStatus: (album: StoredAlbum, status: AlbumStatus | undefined) => void;
-  onOpenAlbum: (album: StoredAlbum, queue: StoredAlbum[]) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<StoredAlbum[]>([]);
-  const [message, setMessage] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!query.trim()) return;
-    setIsSearching(true);
-    setMessage("Searching Discogs...");
-    try {
-      const response = await fetchJson<{ results: DiscogsAlbum[] }>("/api/discogs/search", {
-        method: "POST",
-        body: JSON.stringify({ query })
-      });
-      setResults(response.results.map((album) => ({ ...toStoredAlbum(album), source: "manual" })));
-      setMessage(response.results.length ? "" : "No vinyl matches found.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Search failed.");
-    } finally {
-      setIsSearching(false);
-    }
-  }
-
-  return (
-    <section className="search-panel">
-      <form className="search-form" onSubmit={submit}>
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder="Search artist, album, or both"
-          aria-label="Search Discogs"
-        />
-        <button className="primary-button" type="submit" disabled={isSearching}>
-          <Search size={16} />
-          Search
-        </button>
-      </form>
-      {message && <p className="notice">{message}</p>}
-      <div style={{ marginTop: 18 }}>
-        <AlbumGrid albums={results} onStatus={onStatus} onOpenAlbum={onOpenAlbum} empty="Search Discogs to add records manually." />
-      </div>
-    </section>
-  );
-}
-
-function WantView({
-  albums,
-  onStatus,
-  onOpenAlbum
-}: {
-  albums: StoredAlbum[];
-  onStatus: (album: StoredAlbum, status: AlbumStatus | undefined) => void;
-  onOpenAlbum: (album: StoredAlbum, queue: StoredAlbum[]) => void;
-}) {
-  if (albums.length === 0) {
-    return <EmptyState text="No wishlist albums yet. Add records from Discover or Search before your next shop visit." />;
-  }
-
-  return (
-    <AlbumGrid
-      albums={albums}
-      mode="wishlist"
-      onStatus={onStatus}
-      onOpenAlbum={onOpenAlbum}
-      empty="No wishlist albums yet."
+    <LibraryWorkspace
+      key={session.mode}
+      session={{ ...session, mode: session.mode }}
+      onSessionChanged={boot}
     />
   );
 }
 
-function CollectionView({
-  owned,
-  dismissed,
-  onStatus,
-  onOpenAlbum
+function LibraryWorkspace({
+  session,
+  onSessionChanged,
 }: {
-  owned: StoredAlbum[];
-  dismissed: StoredAlbum[];
-  onStatus: (album: StoredAlbum, status: AlbumStatus | undefined) => void;
-  onOpenAlbum: (album: StoredAlbum, queue: StoredAlbum[]) => void;
+  session: SessionInfo & { mode: "cloud" | "local" };
+  onSessionChanged: () => void;
 }) {
-  const [showDismissed, setShowDismissed] = useState(false);
-
-  return (
-    <section className="collection-view">
-      <AlbumGrid
-        albums={owned}
-        mode="collection"
-        onStatus={onStatus}
-        onOpenAlbum={onOpenAlbum}
-        empty="Mark albums as owned from Discover or Search."
-      />
-      <div className="collection-actions">
-        {dismissed.length > 0 && (
-          <button className="text-button" type="button" onClick={() => setShowDismissed((value) => !value)}>
-            {showDismissed ? "Hide dismissed" : `Dismissed (${dismissed.length})`}
-          </button>
-        )}
-      </div>
-      {showDismissed && (
-        <div className="dismissed-panel">
-          <AlbumGrid
-            albums={dismissed}
-            mode="dismissed"
-            onStatus={onStatus}
-            onOpenAlbum={onOpenAlbum}
-            empty="No dismissed albums."
-          />
-        </div>
-      )}
-    </section>
-  );
-}
-
-function AlbumGrid({
-  albums,
-  mode = "discover",
-  onStatus,
-  onOpenAlbum,
-  empty
-}: {
-  albums: StoredAlbum[];
-  mode?: "discover" | "wishlist" | "collection" | "dismissed";
-  onStatus: (album: StoredAlbum, status: AlbumStatus | undefined) => void;
-  onOpenAlbum: (album: StoredAlbum, queue: StoredAlbum[]) => void;
-  empty: string;
-}) {
-  if (albums.length === 0) return <EmptyState text={empty} />;
-
-  return (
-    <div className="album-grid">
-      {albums.map((album, index) => (
-        <AlbumRow
-          key={`${album.id}-${album.status ?? "none"}-${index}`}
-          album={album}
-          mode={mode}
-          priority={index < 3}
-          onStatus={onStatus}
-          onOpen={() => onOpenAlbum(album, albums)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function AlbumRow({
-  album,
-  mode,
-  priority,
-  onStatus,
-  onOpen
-}: {
-  album: StoredAlbum;
-  mode: "discover" | "wishlist" | "collection" | "dismissed";
-  priority: boolean;
-  onStatus: (album: StoredAlbum, status: AlbumStatus | undefined) => void;
-  onOpen: () => void;
-}) {
-  const amazonUrl = amazonVinylSearchUrl(album, process.env.NEXT_PUBLIC_AMAZON_ASSOCIATE_TAG);
-
-  return (
-    <article className="album-row" onClick={onOpen}>
-      {album.image ? (
-        <Image
-          className="album-art"
-          src={album.image}
-          alt={`${album.title} cover`}
-          width={520}
-          height={520}
-          priority={priority}
-        />
-      ) : (
-        <div className="album-fallback" aria-hidden="true">
-          VINYL
-        </div>
-      )}
-      <div className="album-meta">
-        <div>
-          <h4 className="album-title">{album.title}</h4>
-          <p className="album-artist">
-            {album.artist}
-            {album.year ? ` · ${album.year}` : ""}
-          </p>
-        </div>
-        <div className="reason-list">
-          {visibleAlbumTags(album).map((tag) => (
-            <span className={`pill ${tag === "Wishlist" ? "want" : tag === "Already own" ? "owned" : ""}`} key={tag}>
-              {tag}
-            </span>
-          ))}
-        </div>
-        <div className="album-actions">
-          {mode === "wishlist" ? (
-            <>
-              <a
-                className="text-button"
-                href={amazonUrl}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => event.stopPropagation()}
-                title="Search Amazon for this record"
-              >
-                <ShoppingBag size={14} />
-                Buy
-              </a>
-              <button className="text-button" type="button" onClick={(event) => {
-                event.stopPropagation();
-                onStatus(album, "owned");
-              }} title="Move to already own">
-                <Check size={14} />
-                Bought
-              </button>
-              <button className="icon-button" type="button" onClick={(event) => {
-                event.stopPropagation();
-                onStatus(album, undefined);
-              }} title="Remove from wishlist" aria-label="Remove from wishlist">
-                <X size={14} />
-              </button>
-            </>
-          ) : mode === "dismissed" ? (
-            <button className="text-button" type="button" onClick={(event) => {
-              event.stopPropagation();
-              onStatus(album, undefined);
-            }} title="Restore to Discover and Search">
-              <RefreshCw size={14} />
-              Restore
-            </button>
-          ) : (
-            <>
-              <button className="text-button" type="button" onClick={(event) => {
-                event.stopPropagation();
-                onStatus(album, "want");
-              }} title="Add to wishlist">
-                <Plus size={14} />
-                Wishlist
-              </button>
-              <button className="text-button" type="button" onClick={(event) => {
-                event.stopPropagation();
-                onStatus(album, "owned");
-              }} title="Mark already own">
-                <Check size={14} />
-                Own
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function SpotlightOverlay({
-  album,
-  details,
-  isLoading,
-  error,
-  canGoPrevious,
-  onClose,
-  onStatus,
-  onDismiss,
-  onPrevious,
-  onNext
-}: {
-  album: StoredAlbum;
-  details: AlbumDetails | null;
-  isLoading: boolean;
-  error: string;
-  canGoPrevious: boolean;
-  onClose: () => void;
-  onStatus: (album: StoredAlbum, status: AlbumStatus) => void;
-  onDismiss: (album: StoredAlbum) => void;
-  onPrevious: () => void;
-  onNext: () => void;
-}) {
-  const display = details ?? {
-    id: album.id,
-    artist: album.artist,
-    title: album.title,
-    year: album.year,
-    image: album.image,
-    discogsUrl: album.discogsUrl,
-    genres: [],
-    styles: [],
-    formats: [],
-    tracklist: []
-  };
-  const chips = [
-    ...visibleAlbumTags(album),
-    ...(display.label ? [display.label] : []),
-    ...(display.formats.length ? [display.formats.slice(0, 2).join(" / ")] : [])
-  ].slice(0, 5);
-  const showTracklistGhost = shouldShowTracklistGhost(isLoading, display.tracklist.length);
-  const detailLine = albumDetailLine(display);
-  const discogsUrl = safeDiscogsUrl(display.discogsUrl);
-
-  return (
-    <div className="spotlight-backdrop">
-      {canGoPrevious ? (
-        <button className="spotlight-nav spotlight-prev" type="button" onClick={onPrevious} aria-label="Previous album">
-          <ChevronLeft size={22} />
-        </button>
-      ) : (
-        <span />
-      )}
-      <section className="spotlight-panel" role="dialog" aria-modal="true" aria-label={`${album.title} details`}>
-        <button className="icon-button spotlight-close" type="button" onClick={onClose} aria-label="Close spotlight">
-          <X size={17} />
-        </button>
-        <div className="spotlight-cover">
-          {display.image ? (
-            <Image
-              src={display.image}
-              alt={`${display.title} cover`}
-              width={760}
-              height={760}
-              priority
-            />
-          ) : (
-            <div className="album-fallback">VINYL</div>
-          )}
-        </div>
-        <div className="spotlight-info">
-          <div>
-            <div className="reason-list">
-              {chips.map((chip) => (
-                <span className="pill" key={chip}>
-                  {chip}
-                </span>
-              ))}
-            </div>
-            <h3>{display.title}</h3>
-            <p className="spotlight-artist">
-              {display.artist}
-              {display.year ? ` · ${display.year}` : ""}
-            </p>
-            {detailLine && <p className="spotlight-copy">{detailLine}</p>}
-          </div>
-
-          <div className="spotlight-actions">
-            <button className="primary-button" type="button" onClick={() => onStatus(album, "want")}>
-              <Plus size={16} />
-              Wishlist
-            </button>
-            <button className="text-button" type="button" onClick={() => onStatus(album, "owned")}>
-              <Check size={16} />
-              Own
-            </button>
-          </div>
-
-          <div className="tracklist" aria-busy={isLoading}>
-            <div className="tracklist-header">
-              <h4>Tracklist</h4>
-              {discogsUrl && (
-                <a href={discogsUrl} target="_blank" rel="noreferrer">
-                  Discogs
-                </a>
-              )}
-            </div>
-            {error && <p className="notice">{error}</p>}
-            {showTracklistGhost ? (
-              <TracklistGhost />
-            ) : display.tracklist.length > 0 ? (
-              <ol>
-                {display.tracklist.map((track, index) => (
-                  <li key={`${track.position}-${track.title}-${index}`}>
-                    <span>{track.position || index + 1}</span>
-                    <strong>{track.title}</strong>
-                    {track.duration && <em>{track.duration}</em>}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="muted">Tracklist unavailable for this release.</p>
-            )}
-          </div>
-          <button className="spotlight-remove-action" type="button" onClick={() => onDismiss(album)}>
-            Remove from Discover
-          </button>
-        </div>
-      </section>
-      <button className="spotlight-nav spotlight-next" type="button" onClick={onNext} aria-label="Next album">
-        <ChevronRight size={22} />
-      </button>
-    </div>
-  );
-}
-
-function TracklistGhost() {
-  return (
-    <div className="tracklist-ghost" aria-label="Loading tracklist">
-      {Array.from({ length: 8 }).map((_, index) => (
-        <div className="tracklist-ghost-row" key={index}>
-          <span />
-          <strong />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function EmptyState({ text }: { text: string }) {
-  return <div className="empty-state muted">{text}</div>;
-}
-
-function CountUpNumber({ value }: { value: number }) {
-  const [displayValue, setDisplayValue] = useState(value);
-  const previousValue = useRef(value);
-
+  const [view, setView] = useState<View>("collection");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [setup, setSetup] = useState<{
+    id: string;
+  } | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [records, setRecords] = useState<LibraryRecord[]>([]);
+  const recordsRef = useRef<LibraryRecord[]>([]);
+  const deepLinkOpened = useRef(false);
+  const [ready, setReady] = useState(false),
+    [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const pendingRef = useRef(new Set<string>()),
+    mutationVersion = useRef(0);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [filter, setFilter] = useState(""),
+    [genre, setGenre] = useState("all"),
+    [sort, setSort] = useState("recent"),
+    [layout, setLayout] = useState("grid");
+  const [selected, setSelected] = useState<CatalogRecord | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false),
+    [manualOpen, setManualOpen] = useState(false);
+  const [searchText, setSearchText] = useState(""),
+    [searchQuery, setSearchQuery] = useState("");
+  const [searchPage, setSearchPage] = useState(1),
+    [searchResults, setSearchResults] = useState<CatalogRecord[]>([]);
+  const [searchHasMore, setSearchHasMore] = useState(false),
+    [searchBusy, setSearchBusy] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
+  const [discovery, setDiscovery] = useState<CatalogRecord[]>([]),
+    [discoveryPage, setDiscoveryPage] = useState(1);
+  const [discoveryBusy, setDiscoveryBusy] = useState(false),
+    [retry, setRetry] = useState(0);
+  const [discoveryFilter, setDiscoveryFilter] = useState<
+    "all" | DiscoveryGroup
+  >("all");
+  const [groups, setGroups] = useState<DiscoveryResult["groups"]>({
+    related: [],
+    artist: [],
+    popular: [],
+  });
   useEffect(() => {
-    const start = previousValue.current;
-    const end = value;
-    previousValue.current = value;
+    const readView = () => {
+      const value = new URLSearchParams(window.location.search).get("view");
+      setView(
+        value === "wishlist" || value === "discover" || value === "search"
+          ? value
+          : "collection",
+      );
+      setSearchText("");
+      setSearchQuery("");
+      setSearchResults([]);
+    };
+    // Synchronize the initial view with the browser URL.
+    readView();
+    window.addEventListener("popstate", readView);
+    return () => window.removeEventListener("popstate", readView);
+  }, []);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const putRecords = useCallback((next: LibraryRecord[]) => {
+    recordsRef.current = next;
+    setRecords(next);
+  }, []);
+  const refresh = useCallback(async () => {
+    const generation = mutationVersion.current;
+    setSyncing(true);
+    try {
+      const next = await loadRecords(session.mode);
+      if (generation === mutationVersion.current && !pendingRef.current.size)
+        putRecords(next);
+      setError("");
+      setReady(true);
+      if (!deepLinkOpened.current) {
+        deepLinkOpened.current = true;
+        const id = new URLSearchParams(window.location.search).get("record");
+        const record = next.find((r) => r.id === id);
+        if (record) setSelected(record.catalog);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Your library couldn’t be loaded.",
+      );
+      if (err instanceof RequestError && err.status === 401) onSessionChanged();
+    } finally {
+      setSyncing(false);
+    }
+  }, [session.mode, putRecords, onSessionChanged]);
+  useEffect(() => {
+    // Start and track the external database subscription.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refresh();
+    const focus = () => {
+      if (!pendingRef.current.size) void refresh();
+    };
+    window.addEventListener("focus", focus);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") focus();
+    }, 60_000);
+    return () => {
+      window.removeEventListener("focus", focus);
+      clearInterval(interval);
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 7000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const owned = records.filter((r) => r.owned),
+    wanted = records.filter((r) => r.wanted);
+  const ownedKey = owned
+    .map((r) => r.id)
+    .sort()
+    .join("|");
+  const needDiscovery =
+    view === "discover" ||
+    (view === "search" && !searchQuery) ||
+    (view === "collection" && !owned.length);
+  useEffect(() => {
+    if (!ready || !needDiscovery || !session.discogs) return;
+    const controller = new AbortController();
+    // Loading state belongs to this cancellable network request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDiscoveryBusy(true);
+    setCatalogError("");
+    apiRequest<DiscoveryResult>(
+      "/api/catalog",
+      { kind: "discover", library: recordsRef.current, page: discoveryPage },
+      "POST",
+      controller.signal,
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setDiscovery(result.records);
+        setGroups(result.groups);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setCatalogError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDiscoveryBusy(false);
+      });
+    return () => controller.abort();
+  }, [ready, needDiscovery, session.discogs, ownedKey, discoveryPage, retry]);
+  useEffect(() => {
+    if (!ready || view !== "search" || !searchQuery) return;
+    const controller = new AbortController();
+    // Loading state belongs to this cancellable network request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSearchBusy(true);
+    setCatalogError("");
+    apiRequest<{ records: CatalogRecord[]; hasMore: boolean }>(
+      "/api/catalog",
+      { kind: "search", query: searchQuery, page: searchPage },
+      "POST",
+      controller.signal,
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setSearchResults((previous) =>
+          searchPage === 1
+            ? result.records
+            : [
+                ...new Map(
+                  [...previous, ...result.records].map((r) => [r.id, r]),
+                ).values(),
+              ],
+        );
+        setSearchHasMore(result.hasMore);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setCatalogError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSearchBusy(false);
+      });
+    return () => controller.abort();
+  }, [view, searchQuery, searchPage, ready, retry]);
 
-    if (start === end) {
-      setDisplayValue(end);
+  async function persistRecord(
+    record: LibraryRecord,
+    options: {
+      quiet?: boolean;
+      previous?: LibraryRecord;
+      message?: string;
+    } = {},
+  ): Promise<boolean> {
+    if (pendingRef.current.has(record.id)) return false;
+    pendingRef.current.add(record.id);
+    setPending(new Set(pendingRef.current));
+    mutationVersion.current++;
+    try {
+      const saved = await saveRecord(session.mode, record);
+      putRecords([
+        ...recordsRef.current.filter((r) => r.id !== saved.id),
+        saved,
+      ]);
+      setError("");
+      if (!options.quiet)
+        setToast({
+          message:
+            options.message ||
+            (session.mode === "cloud"
+              ? "Changes saved to your library."
+              : "Changes saved on this device."),
+          undo: options.previous,
+          savedVersion: saved.version,
+        });
+      return true;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "This record couldn’t be saved.",
+      );
+      if (err instanceof RequestError && err.status === 401) onSessionChanged();
+      return false;
+    } finally {
+      pendingRef.current.delete(record.id);
+      setPending(new Set(pendingRef.current));
+    }
+  }
+  async function action(catalog: CatalogRecord, type: LibraryAction) {
+    const previous =
+      findLibraryRecord(catalog, recordsRef.current) ||
+      newLibraryRecord(catalog);
+    const next = applyLibraryAction(
+      {
+        ...previous,
+        catalog: !catalog.releaseId
+          ? previous.catalog
+          : { ...catalog, id: previous.id },
+      },
+      type,
+    );
+    const needsSetup =
+      type === "owned" && next.owned && !next.catalog.releaseId;
+    if (type === "owned" && next.owned) next.setupPending = needsSetup;
+    const label =
+      type === "owned"
+        ? "collection"
+        : type === "wanted"
+          ? "wishlist"
+          : "recommendations";
+    await persistRecord(next, {
+      previous,
+      message:
+        type === "dismissed"
+          ? "Recommendation hidden."
+          : `${next[type] ? "Added to" : "Removed from"} your ${label}.`,
+    });
+  }
+  async function confirmPressing(
+    record: LibraryRecord,
+    catalog: CatalogRecord,
+  ) {
+    const ids = [record.id, catalogIdentity(catalog)];
+    if (ids.some((id) => pendingRef.current.has(id)))
+      throw new Error("A save is already in progress. Try again in a moment.");
+    ids.forEach((id) => pendingRef.current.add(id));
+    setPending(new Set(pendingRef.current));
+    mutationVersion.current++;
+    try {
+      const saved = await savePressing(session.mode, record, catalog);
+      putRecords([
+        ...recordsRef.current.filter(
+          (r) => r.id !== record.id && r.id !== saved.id,
+        ),
+        saved,
+      ]);
+      setSetup((current) => (current ? { ...current, id: saved.id } : null));
+      setToast(null);
+      navigate("collection");
+      return saved;
+    } finally {
+      ids.forEach((id) => pendingRef.current.delete(id));
+      setPending(new Set(pendingRef.current));
+    }
+  }
+  function openRecord(catalog: CatalogRecord) {
+    const record = findLibraryRecord(catalog, recordsRef.current);
+    setSelected(record?.catalog || catalog);
+  }
+  async function undo() {
+    if (!toast?.undo) return;
+    const current = recordsRef.current.find((r) => r.id === toast.undo?.id);
+    if (!current || current.version !== toast.savedVersion) {
+      setToast(null);
+      setError(
+        "This record has changed since that action. Open it to make another change.",
+      );
       return;
     }
-
-    const duration = 520;
-    const startedAt = performance.now();
-    let frameId = 0;
-
-    function tick(now: number) {
-      const progress = Math.min(1, (now - startedAt) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayValue(Math.round(start + (end - start) * eased));
-      if (progress < 1) frameId = requestAnimationFrame(tick);
+    if (
+      await persistRecord(
+        { ...toast.undo, version: current.version },
+        { message: "Change undone." },
+      )
+    )
+      setToast({ message: "Change undone." });
+  }
+  function navigate(next: View) {
+    if (view === "search" && next !== "search") {
+      setSearchText("");
+      setSearchQuery("");
+      setSearchResults([]);
+      setSearchPage(1);
+      setSearchHasMore(false);
+      setSearchBusy(false);
     }
-
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [value]);
-
-  return <strong className="count-up">{displayValue}</strong>;
-}
-
-async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${APP_BASE_PATH}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {})
+    setView(next);
+    window.history.pushState(
+      {},
+      "",
+      next === "collection" ? "/" : `/?view=${next}`,
+    );
+    setFilter("");
+    setGenre("all");
+    setFiltersOpen(false);
+    setCatalogError("");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    if (next === "search" && window.matchMedia("(min-width: 761px)").matches)
+      setTimeout(() => searchInput.current?.focus(), 0);
+  }
+  function search(value: string) {
+    const query = normalizeBarcode(value) || value.trim();
+    if (!query) return;
+    rememberSearch(session.username, query);
+    setSearchText(query);
+    setSearchResults([]);
+    setSearchHasMore(false);
+    setSearchPage(1);
+    setSearchQuery(query);
+    setRetry((r) => r + 1);
+  }
+  const barcodeDetected = useCallback(
+    (code: string) => {
+      rememberSearch(session.username, code);
+      setScannerOpen(false);
+      setView("search");
+      setSearchText(code);
+      setSearchQuery(code);
+      setSearchPage(1);
+      setSearchResults([]);
+      setSearchHasMore(false);
+      setCatalogError("");
+      setRetry((value) => value + 1);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    },
+    [session.username],
+  );
+  async function signOut() {
+    try {
+      await apiRequest("/api/auth/sign-out", {});
+      onSessionChanged();
+    } catch {
+      setError("Sign-out failed. Please try again.");
     }
-  });
-  const data = (await response.json()) as T & { error?: string };
-  if (!response.ok) {
-    throw new Error(data.error || "Request failed.");
   }
-  return data;
-}
-
-async function fetchDiscoveryPage(page: number): Promise<{ trending: StoredAlbum[]; classics: StoredAlbum[] }> {
-  const [trendingResponse, classicsResponse] = await Promise.all([
-    fetchJson<{ results: DiscogsAlbum[] }>(`/api/discogs/trending?limit=${DISCOVERY_PAGE_SIZE}&page=${page}`),
-    fetchJson<{ results: DiscogsAlbum[] }>(`/api/discogs/classics?limit=${DISCOVERY_PAGE_SIZE}&page=${page}`)
-  ]);
-
-  return {
-    trending: trendingResponse.results.map(toStoredAlbum),
-    classics: classicsResponse.results.map(toStoredAlbum)
+  const genres = [
+    ...new Set(
+      (view === "wishlist" ? wanted : owned).flatMap((r) => r.catalog.genres),
+    ),
+  ].sort();
+  const visibleLibrary = useMemo(
+    () =>
+      records
+        .filter((r) => (view === "wishlist" ? r.wanted : r.owned))
+        .filter(
+          (r) =>
+            `${r.catalog.artist} ${r.catalog.title}`
+              .toLowerCase()
+              .includes(filter.toLowerCase()) &&
+            (genre === "all" || r.catalog.genres.includes(genre)),
+        )
+        .sort((a, b) =>
+          sort === "artist"
+            ? a.catalog.artist.localeCompare(b.catalog.artist)
+            : sort === "title"
+              ? a.catalog.title.localeCompare(b.catalog.title)
+              : b.addedAt.localeCompare(a.addedAt),
+        ),
+    [records, view, filter, genre, sort],
+  );
+  const recordMap = new Map(records.map((r) => [r.id, r]));
+  const excludedWorks = new Set(
+    records
+      .filter((r) => r.owned || r.wanted || r.dismissed)
+      .flatMap((r) => [
+        workIdentity(r.catalog),
+        albumId(r.catalog.artist, r.catalog.title),
+      ]),
+  );
+  const visibleDiscovery = discovery.filter(
+    (r) =>
+      !excludedWorks.has(workIdentity(r)) &&
+      !excludedWorks.has(albumId(r.artist, r.title)) &&
+      (view !== "discover" ||
+        discoveryFilter === "all" ||
+        groups[discoveryFilter].includes(r.id)),
+  );
+  const inLibrary = view === "collection" || view === "wishlist",
+    activeCount = view === "wishlist" ? wanted.length : owned.length;
+  const barcodeQuery = view === "search" ? normalizeBarcode(searchQuery) : null;
+  const catalogList =
+    view === "search" && searchQuery
+      ? barcodeQuery
+        ? groupBarcodeResults(searchResults, barcodeQuery)
+        : searchResults
+      : visibleDiscovery;
+  for (const catalog of catalogList) {
+    const existing = findLibraryRecord(catalog, records);
+    if (existing) recordMap.set(catalog.id, existing);
+  }
+  const setupRecord = setup
+    ? records.find((record) => record.id === setup.id)
+    : undefined;
+  const catalogLoading =
+    view === "search" && searchQuery ? searchBusy : discoveryBusy;
+  const cardProps = {
+    records: recordMap,
+    pending,
+    onOpen: openRecord,
+    onAction: action,
   };
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a
+          className="brand"
+          href={process.env.NEXT_PUBLIC_APP_BASE_PATH || "/"}
+        >
+          <Disc3 size={25} strokeWidth={1.5} />
+          <span>
+            VINYL <br />
+            DESTINATION
+          </span>
+        </a>
+        <div className="mobile-social-links">
+          <Link href="/feed" aria-label="Feed">
+            <Radio size={19} />
+          </Link>
+          <Link
+            className="mobile-account"
+            href={`/u/${session.username}`}
+            aria-label="Your profile"
+          >
+            {session.username.slice(0, 1).toUpperCase()}
+          </Link>
+        </div>
+        <div className="sidebar-section-label">LIBRARY</div>
+        <nav className="main-nav" aria-label="Library navigation">
+          <button
+            aria-current={view === "collection" ? "page" : undefined}
+            onClick={() => navigate("collection")}
+          >
+            <Library size={17} />
+            Collection
+            <span className="nav-count">
+              {owned.length.toString().padStart(2, "0")}
+            </span>
+          </button>
+          <button
+            aria-current={view === "wishlist" ? "page" : undefined}
+            onClick={() => navigate("wishlist")}
+          >
+            <Heart size={17} />
+            Wishlist
+            <span className="nav-count">
+              {wanted.length.toString().padStart(2, "0")}
+            </span>
+          </button>
+          <button
+            className="mobile-scan"
+            onClick={() => setScannerOpen(true)}
+            aria-label="Scan a barcode"
+          >
+            <span className="scan-nav-icon">
+              <ScanBarcode size={22} />
+            </span>
+            Scan
+          </button>
+          <button
+            aria-current={view === "discover" ? "page" : undefined}
+            onClick={() => navigate("discover")}
+          >
+            <Compass size={17} />
+            Discover
+            <ArrowRight className="nav-arrow" size={14} />
+          </button>
+          <button
+            aria-current={view === "search" ? "page" : undefined}
+            onClick={() => navigate("search")}
+          >
+            <Search size={17} />
+            Search
+          </button>
+        </nav>
+        <div className="sidebar-bottom">
+          <Link className="tools-link" href="/feed">
+            <Radio size={16} />
+            Feed
+          </Link>
+          <Link className="tools-link" href={`/u/${session.username}`}>
+            <UserRound size={16} />
+            Your profile
+          </Link>
+          <Link className="tools-link" href="/settings">
+            <Settings size={16} />
+            Settings
+          </Link>
+          <button className="tools-link" onClick={() => setToolsOpen(true)}>
+            <ArrowDownToLine size={15} />
+            Import & export
+          </button>
+          <div className="account-row">
+            <span className="avatar">
+              {session.username.slice(0, 1).toUpperCase()}
+            </span>
+            <div>
+              <strong>{session.username}</strong>
+              <span>Your library</span>
+            </div>
+            {session.mode === "cloud" && (
+              <button
+                className="icon-button"
+                onClick={signOut}
+                aria-label="Sign out"
+              >
+                <LogOut size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+      <main className="workspace">
+        <header className="workspace-top">
+          <span className="breadcrumb">
+            Library <span>/</span>{" "}
+            {view === "collection"
+              ? "Collection"
+              : view === "wishlist"
+                ? "Wishlist"
+                : view === "discover"
+                  ? "Discover"
+                  : "Search"}
+          </span>
+          <div className="workspace-status">
+            {syncing || pending.size ? (
+              <LoaderCircle size={13} className="spin" />
+            ) : session.mode === "cloud" ? (
+              <Cloud size={14} />
+            ) : (
+              <span className="status-dot" />
+            )}
+            {pending.size
+              ? "Saving…"
+              : syncing
+                ? "Updating…"
+                : session.mode === "cloud"
+                  ? "Connected"
+                  : "On this device"}
+            <button
+              className="icon-button"
+              onClick={() => void refresh()}
+              aria-label="Refresh library"
+              disabled={syncing}
+            >
+              <RefreshCw size={13} />
+            </button>
+          </div>
+        </header>
+        <div className="workspace-content">
+          <div className="page-heading">
+            <div>
+              <h1>
+                {view === "collection"
+                  ? "Collection"
+                  : view === "wishlist"
+                    ? "Wishlist"
+                    : view === "discover"
+                      ? "Discover"
+                      : "Search"}
+                <span className="title-period">.</span>
+              </h1>
+              <p>
+                {view === "collection"
+                  ? `${owned.length} ${owned.length === 1 ? "record" : "records"} in your library`
+                  : view === "wishlist"
+                    ? `${wanted.length} ${wanted.length === 1 ? "record" : "records"} on your wishlist`
+                    : view === "discover"
+                      ? `${visibleDiscovery.length} recommendations`
+                      : "Search by artist, album, or barcode."}
+              </p>
+            </div>
+            <div className="page-actions">
+              <button
+                className="button scan-trigger"
+                onClick={() => setScannerOpen(true)}
+              >
+                <ScanBarcode size={17} />
+                Scan barcode
+              </button>
+              <button
+                className="button primary add-record"
+                aria-label="Add record"
+                onClick={() => navigate("search")}
+              >
+                <Plus size={16} />
+                <span>Add record</span>
+              </button>
+            </div>
+          </div>
+          {error && (
+            <div className="error-banner" role="alert">
+              <span>{error}</span>
+              <button onClick={() => void refresh()}>Refresh</button>
+              <button
+                className="icon-button"
+                onClick={() => setError("")}
+                aria-label="Dismiss error"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {!session.discogs && (
+            <p className="notice">
+              Catalog search is not connected yet. You can still add a record
+              manually.
+            </p>
+          )}
+          {inLibrary && activeCount > 0 && (
+            <div className="library-toolbar">
+              <label className="filter-input">
+                <Search size={15} />
+                <input
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder={`Search your ${view}`}
+                  aria-label={`Search your ${view}`}
+                />
+              </label>
+              <div
+                className={`toolbar-right ${filtersOpen ? "filters-open" : ""}`}
+              >
+                <button
+                  className="button mobile-filter"
+                  onClick={() => setFiltersOpen((value) => !value)}
+                  aria-expanded={filtersOpen}
+                  aria-label="Filter and sort records"
+                >
+                  <SlidersHorizontal size={16} />
+                  Filter & sort
+                  {genre !== "all" && <span className="filter-active-dot" />}
+                </button>
+                <label className="select-control">
+                  <SlidersHorizontal size={13} />
+                  <select
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value)}
+                    aria-label="Filter by genre"
+                  >
+                    <option value="all">All genres</option>
+                    {genres.map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="select-control">
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                    aria-label="Sort records"
+                  >
+                    <option value="recent">Recently added</option>
+                    <option value="artist">Artist A–Z</option>
+                    <option value="title">Title A–Z</option>
+                  </select>
+                </label>
+                <div className="view-controls">
+                  <button
+                    className={layout === "grid" ? "active" : ""}
+                    aria-label="Grid view"
+                    aria-pressed={layout === "grid"}
+                    onClick={() => setLayout("grid")}
+                  >
+                    <Grid2X2 size={15} />
+                  </button>
+                  <button
+                    className={layout === "list" ? "active" : ""}
+                    aria-label="List view"
+                    aria-pressed={layout === "list"}
+                    onClick={() => setLayout("list")}
+                  >
+                    <List size={17} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {view === "search" && (
+            <CatalogSearch
+              value={searchText}
+              onChange={setSearchText}
+              onSearch={search}
+              onScan={() => setScannerOpen(true)}
+              busy={searchBusy}
+              inputRef={searchInput}
+              username={session.username}
+            />
+          )}
+          {!ready ? (
+            error ? (
+              <div className="empty-state">
+                <Library size={30} strokeWidth={1} />
+                <h2>Your records couldn’t be loaded.</h2>
+                <button className="button" onClick={() => void refresh()}>
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <SkeletonGrid />
+            )
+          ) : inLibrary && activeCount > 0 ? (
+            visibleLibrary.length ? (
+              <RecordGrid
+                {...cardProps}
+                catalogs={visibleLibrary.map((r) => r.catalog)}
+                list={layout === "list"}
+                collection={view === "collection"}
+              />
+            ) : (
+              <div className="empty-state">
+                <Search size={30} strokeWidth={1} />
+                <h2>No records match.</h2>
+                <p>Try another title, artist, or genre.</p>
+                <button
+                  className="button"
+                  onClick={() => {
+                    setFilter("");
+                    setGenre("all");
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            )
+          ) : inLibrary && activeCount === 0 ? (
+            <>
+              <div className="empty-state">
+                <Disc3 size={36} strokeWidth={1} />
+                <h2>
+                  {view === "collection"
+                    ? "No records yet."
+                    : "No wishlist items."}
+                </h2>
+                <p>
+                  {view === "collection"
+                    ? "Add a record or import your library."
+                    : "Select Wishlist to save an album."}
+                </p>
+                <div className="empty-actions">
+                  <button
+                    className="button primary"
+                    onClick={() => navigate("search")}
+                  >
+                    Find a record <ArrowRight size={14} />
+                  </button>
+                  <button className="button" onClick={() => setToolsOpen(true)}>
+                    Import your library
+                  </button>
+                </div>
+              </div>
+              {view === "collection" && (
+                <>
+                  <div className="section-heading">
+                    <h2>Recommendations</h2>
+                    <button
+                      className="text-button"
+                      onClick={() => navigate("discover")}
+                    >
+                      Explore records <ArrowRight size={14} />
+                    </button>
+                  </div>
+                  {discoveryBusy && !discovery.length ? (
+                    <SkeletonGrid />
+                  ) : (
+                    <RecordGrid
+                      {...cardProps}
+                      catalogs={visibleDiscovery.slice(0, 8)}
+                      listen
+                    />
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="section-heading">
+                <h2>
+                  {view === "discover"
+                    ? "Recommendations"
+                    : searchQuery
+                      ? barcodeQuery
+                        ? "Album matches"
+                        : `Results for “${searchQuery}”`
+                      : "Recommendations"}
+                </h2>
+                {view === "discover" ? (
+                  <button
+                    className="text-button"
+                    onClick={() =>
+                      setDiscoveryPage((p) => (p < 20 ? p + 1 : 1))
+                    }
+                    disabled={discoveryBusy}
+                  >
+                    <RefreshCw
+                      className={discoveryBusy ? "spin" : ""}
+                      size={13}
+                    />
+                    More recommendations
+                  </button>
+                ) : (
+                  <button
+                    className="text-button"
+                    onClick={() => setManualOpen(true)}
+                  >
+                    Add manually <Plus size={13} />
+                  </button>
+                )}
+              </div>
+              {view === "discover" && (
+                <div
+                  className="discovery-filters"
+                  aria-label="Recommendation categories"
+                >
+                  {(["all", ...Object.keys(discoveryGroups)] as const).map(
+                    (key) => {
+                      const group = key as "all" | DiscoveryGroup;
+                      return (
+                        <button
+                          key={group}
+                          type="button"
+                          aria-pressed={discoveryFilter === group}
+                          onClick={() => setDiscoveryFilter(group)}
+                        >
+                          {group === "all" ? "All" : discoveryGroups[group]}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              )}
+              {catalogLoading && !catalogList.length ? (
+                <SkeletonGrid />
+              ) : catalogList.length ? (
+                <RecordGrid
+                  {...cardProps}
+                  catalogs={catalogList}
+                  dismissible={view === "discover" && owned.length > 0}
+                  listen={view === "discover" || !searchQuery}
+                  wishlistFirst={view === "discover"}
+                />
+              ) : (
+                !catalogError && (
+                  <div className="empty-state">
+                    <Search size={30} strokeWidth={1} />
+                    <h2>
+                      {view === "search"
+                        ? "No records found."
+                        : "No recommendations."}
+                    </h2>
+                    <p>
+                      {view === "search"
+                        ? "Try the artist name or add your record manually."
+                        : "Select More recommendations to load another set."}
+                    </p>
+                  </div>
+                )
+              )}
+              {view === "search" && searchQuery && searchHasMore && (
+                <div className="load-more">
+                  <button
+                    className="button"
+                    disabled={searchBusy}
+                    onClick={() => setSearchPage((p) => p + 1)}
+                  >
+                    {searchBusy
+                      ? "Loading…"
+                      : barcodeQuery
+                        ? "More matches"
+                        : "More pressings"}
+                    <Plus size={14} />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {catalogError && (
+            <div className="error-banner" role="alert">
+              <span>{catalogError}</span>
+              <button onClick={() => setRetry((r) => r + 1)}>Try again</button>
+            </div>
+          )}
+          <footer className="workspace-footer">
+            <span>
+              VINYL DESTINATION
+              {view === "collection" && owned.length > 0 && (
+                <a
+                  className="collection-attribution"
+                  href="https://www.discogs.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Data provided by Discogs ↗
+                </a>
+              )}
+            </span>
+            <button onClick={() => setToolsOpen(true)}>
+              Library tools <ArrowRight size={12} />
+            </button>
+          </footer>
+        </div>
+      </main>
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <Check size={16} />
+          <span>{toast.message}</span>
+          {toast.undo && <button onClick={undo}>Undo</button>}
+          <button
+            className="icon-button"
+            aria-label="Dismiss notification"
+            onClick={() => setToast(null)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+      {scannerOpen && (
+        <BarcodeScanner
+          onClose={() => setScannerOpen(false)}
+          onDetected={barcodeDetected}
+        />
+      )}
+      {selected && (
+        <RecordDetail
+          key={selected.id}
+          catalog={selected}
+          record={recordMap.get(selected.id)}
+          busy={pending.has(selected.id)}
+          onClose={() => setSelected(null)}
+          onAction={(type, catalog) => void action(catalog, type)}
+          onSave={persistRecord}
+          onSetup={() => {
+            const record = recordMap.get(selected.id);
+            if (record) {
+              setSelected(null);
+              setSetup({ id: record.id });
+            }
+          }}
+          onFindPressing={() => {
+            setSearchText(`${selected.artist} ${selected.title}`);
+            setSearchQuery(`${selected.artist} ${selected.title}`);
+            setSearchPage(1);
+            setSelected(null);
+            navigate("search");
+          }}
+        />
+      )}
+      {setupRecord && (
+        <CopySetup
+          record={setupRecord}
+          onClose={() => setSetup(null)}
+          onPressing={confirmPressing}
+        />
+      )}
+      {toolsOpen && (
+        <LibraryTools
+          records={records}
+          mode={session.mode}
+          onSignOut={session.mode === "cloud" ? signOut : undefined}
+          onSave={(record) => persistRecord(record, { quiet: true })}
+          onClose={() => setToolsOpen(false)}
+          onManual={() => {
+            setToolsOpen(false);
+            setManualOpen(true);
+          }}
+        />
+      )}
+      {manualOpen && (
+        <ManualRecord
+          onClose={() => setManualOpen(false)}
+          onSave={async (record) => {
+            const success = await persistRecord(record, {
+              message: "Record added to your library.",
+            });
+            if (success) setManualOpen(false);
+            return success;
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
-function toStoredAlbum(album: DiscogsAlbum): StoredAlbum {
-  return {
-    id: album.id,
-    artist: album.artist,
-    title: album.title,
-    image: album.image,
-    year: album.year,
-    discogsUrl: album.discogsUrl,
-    discogsReleaseId: album.discogsReleaseId,
-    source: album.source,
-    score: album.score,
-    reasons: album.reasons
-  };
+function SkeletonGrid() {
+  return (
+    <div
+      className="record-grid skeleton-grid"
+      role="status"
+      aria-label="Loading records"
+    >
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index}>
+          <div className="skeleton-cover" />
+          <div className="skeleton-line" />
+          <div className="skeleton-line short" />
+        </div>
+      ))}
+    </div>
+  );
 }
-
-function viewTitle(view: View) {
-  switch (view) {
-    case "want":
-      return {
-        title: "Wishlist",
-        copy: "Your short list for the shop floor. Move records to owned as you buy them."
-      };
-    case "collection":
-      return {
-        title: "Collection",
-        copy: ""
-      };
-    case "import":
-      return {
-        title: "Spotify metadata",
-        copy: "Import playlist, library, and listening-history files without connecting a Spotify account."
-      };
-    case "search":
-      return {
-        title: "Discogs search",
-        copy: "Find a record directly and add it to the shelf or your wishlist."
-      };
-    case "discover":
-    default:
-      return {
-        title: "Discover",
-        copy: "Personal picks from imported Spotify data, plus trending and all-time vinyl from Discogs."
-      };
+function ManualRecord({
+  onClose,
+  onSave,
+}: {
+  onClose: () => void;
+  onSave: (record: LibraryRecord) => Promise<boolean>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
+  }, []);
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      const catalog = catalogSchema.parse({
+        id: `manual:${crypto.randomUUID()}`,
+        artist: data.get("artist"),
+        title: data.get("title"),
+        year: data.get("year") || undefined,
+        source: "manual",
+      });
+      const record = newLibraryRecord(catalog);
+      record[data.get("destination") === "wishlist" ? "wanted" : "owned"] =
+        true;
+      if (!(await onSave(record)))
+        setError(
+          "This record couldn’t be saved. Your details are still here; try again.",
+        );
+    } catch {
+      setError("Check the artist, title, and year.");
+    } finally {
+      setBusy(false);
+    }
   }
+  return (
+    <dialog
+      className="tools-dialog manual-dialog"
+      ref={dialog}
+      onCancel={onClose}
+      aria-labelledby="manual-title"
+    >
+      <header className="drawer-header">
+        <h2 id="manual-title">Add a record</h2>
+        <button
+          className="icon-button"
+          onClick={onClose}
+          aria-label="Close manual record"
+        >
+          <X size={18} />
+        </button>
+      </header>
+      <p className="muted">
+        Start with what you know. You can find the pressing later.
+      </p>
+      <form className="detail-form" onSubmit={save}>
+        <label>
+          Artist
+          <input name="artist" required maxLength={500} />
+        </label>
+        <label>
+          Album title
+          <input name="title" required maxLength={500} />
+        </label>
+        <label>
+          Year <span className="muted">(optional)</span>
+          <input
+            name="year"
+            inputMode="numeric"
+            pattern="[0-9]{4}"
+            maxLength={4}
+          />
+        </label>
+        <label>
+          Save to
+          <select name="destination">
+            <option value="collection">Collection</option>
+            <option value="wishlist">Wishlist</option>
+          </select>
+        </label>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="button primary" disabled={busy}>
+          {busy ? "Saving…" : "Add record"}
+          <Plus size={15} />
+        </button>
+      </form>
+    </dialog>
+  );
 }
 
-function asView(value: string): View {
-  return views.some((view) => view.id === value) ? (value as View) : "discover";
-}
-
-function withSourceTag(album: StoredAlbum, tag: string): StoredAlbum {
-  const reasons = album.reasons.filter((reason) => reason !== tag);
-  return {
-    ...album,
-    reasons: [tag, ...reasons].slice(0, 3)
-  };
-}
-
-function mergeDiscoverFeed(albums: StoredAlbum[]): StoredAlbum[] {
-  const seen = new Set<string>();
-  const merged: StoredAlbum[] = [];
-
-  for (const album of albums) {
-    const key = `${album.artist.toLowerCase()}::${album.title.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(album);
-  }
-
-  return merged;
-}
-
-function appendUniqueAlbums(current: StoredAlbum[], incoming: StoredAlbum[]): StoredAlbum[] {
-  const seen = new Set(current.map((album) => `${album.artist.toLowerCase()}::${album.title.toLowerCase()}`));
-  const next = [...current];
-
-  for (const album of incoming) {
-    const key = `${album.artist.toLowerCase()}::${album.title.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    next.push(album);
-  }
-
-  return next;
+function RecordGrid({
+  catalogs,
+  records,
+  pending,
+  onOpen,
+  onAction,
+  list = false,
+  dismissible = false,
+  collection = false,
+  listen = false,
+  wishlistFirst = false,
+}: {
+  catalogs: CatalogRecord[];
+  records: Map<string, LibraryRecord>;
+  pending: Set<string>;
+  onOpen: (catalog: CatalogRecord) => void;
+  onAction: (catalog: CatalogRecord, action: LibraryAction) => void;
+  list?: boolean;
+  dismissible?: boolean;
+  collection?: boolean;
+  listen?: boolean;
+  wishlistFirst?: boolean;
+}) {
+  return (
+    <div className={`record-grid ${list ? "list-view" : ""}`}>
+      {catalogs.map((catalog, index) => (
+        <RecordCard
+          key={catalog.id}
+          catalog={catalog}
+          record={records.get(catalog.id)}
+          busy={pending.has(records.get(catalog.id)?.id || catalog.id)}
+          priority={index < 4}
+          collection={collection}
+          listen={listen}
+          wishlistFirst={wishlistFirst}
+          onOpen={() => onOpen(catalog)}
+          onAction={(type) => onAction(catalog, type)}
+          onDismiss={
+            dismissible ? () => onAction(catalog, "dismissed") : undefined
+          }
+        />
+      ))}
+    </div>
+  );
 }
