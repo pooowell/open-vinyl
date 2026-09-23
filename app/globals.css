@@ -1359,7 +1359,6 @@ dialog::backdrop {
 }
 /* Mobile navigation is within thumb reach; the workspace stays focused on sleeves. */
 .mobile-account,
-.main-nav > .mobile-scan,
 .mobile-filter {
   display: none;
 }
@@ -1368,18 +1367,7 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
 }
-.catalog-scan {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-left: 1px solid var(--line);
-  color: #bdbdbd;
-}
-.catalog-scan:hover {
-  color: white;
-}
+
 button {
   touch-action: manipulation;
 }
@@ -1628,7 +1616,7 @@ button {
     position: fixed;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
     margin: 0;
     padding: 7px max(6px, env(safe-area-inset-right))
@@ -1676,22 +1664,7 @@ button {
     color: #999;
     margin: 0;
   }
-  .main-nav > .mobile-scan {
-    display: flex;
-    gap: 3px;
-    color: #ededed;
-  }
-  .main-nav > .mobile-scan > .scan-nav-icon {
-    width: 37px;
-    height: 33px;
-    border-radius: 8px;
-    background: #f1f1f1;
-    color: #111;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0;
-  }
+
   .main-nav .nav-arrow {
     display: none;
   }
@@ -1725,7 +1698,7 @@ button {
     max-width: 265px;
   }
   .page-actions .scan-trigger {
-    display: none;
+    min-height: 44px;
   }
   .add-record {
     min-width: 44px;
@@ -1896,9 +1869,7 @@ button {
   .catalog-search .button span {
     display: none;
   }
-  .catalog-scan {
-    flex: 0 0 44px;
-  }
+
   .section-heading {
     gap: 10px;
     margin-bottom: 16px;

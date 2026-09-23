@@ -599,16 +599,6 @@ function LibraryWorkspace({
             </span>
           </button>
           <button
-            className="mobile-scan"
-            onClick={() => setScannerOpen(true)}
-            aria-label="Scan a barcode"
-          >
-            <span className="scan-nav-icon">
-              <ScanBarcode size={22} />
-            </span>
-            Scan
-          </button>
-          <button
             aria-current={view === "discover" ? "page" : undefined}
             onClick={() => navigate("discover")}
           >
@@ -621,7 +611,7 @@ function LibraryWorkspace({
             onClick={() => navigate("search")}
           >
             <Search size={17} />
-            Search
+            Search / Scan
           </button>
         </nav>
         <div className="sidebar-bottom">
@@ -713,21 +703,25 @@ function LibraryWorkspace({
               </h1>
             </div>
             <div className="page-actions">
-              <button
-                className="button scan-trigger"
-                onClick={() => setScannerOpen(true)}
-              >
-                <ScanBarcode size={17} />
-                Scan barcode
-              </button>
-              <button
-                className="button primary add-record"
-                aria-label="Add record"
-                onClick={() => navigate("search")}
-              >
-                <Plus size={16} />
-                <span>Add record</span>
-              </button>
+              {view === "search" ? (
+                <button
+                  className="button scan-trigger"
+                  aria-label="Scan a barcode"
+                  onClick={() => setScannerOpen(true)}
+                >
+                  <ScanBarcode size={18} />
+                  Scan
+                </button>
+              ) : (
+                <button
+                  className="button primary add-record"
+                  aria-label="Add record"
+                  onClick={() => navigate("search")}
+                >
+                  <Plus size={16} />
+                  <span>Add record</span>
+                </button>
+              )}
             </div>
           </div>
           {error && (
@@ -823,7 +817,6 @@ function LibraryWorkspace({
               value={searchText}
               onChange={setSearchText}
               onSearch={search}
-              onScan={() => setScannerOpen(true)}
               busy={searchBusy}
               inputRef={searchInput}
               username={session.username}

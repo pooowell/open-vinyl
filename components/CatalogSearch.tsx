@@ -1,19 +1,12 @@
 "use client";
 import { useState, type RefObject } from "react";
-import {
-  ArrowRight,
-  Clock3,
-  LoaderCircle,
-  ScanBarcode,
-  Search,
-} from "lucide-react";
+import { ArrowRight, Clock3, LoaderCircle, Search } from "lucide-react";
 import { clearSearchHistory, readSearchHistory } from "@/lib/search-history";
 
 export default function CatalogSearch({
   value,
   onChange,
   onSearch,
-  onScan,
   busy,
   inputRef,
   username,
@@ -21,7 +14,6 @@ export default function CatalogSearch({
   value: string;
   onChange: (value: string) => void;
   onSearch: (value: string) => void;
-  onScan: () => void;
   busy: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   username: string;
@@ -102,14 +94,6 @@ export default function CatalogSearch({
           enterKeyHint="search"
           maxLength={200}
         />
-        <button
-          type="button"
-          className="catalog-scan"
-          onClick={onScan}
-          aria-label="Scan a barcode"
-        >
-          <ScanBarcode size={21} />
-        </button>
         <button
           className="button primary"
           aria-label="Search catalog"
