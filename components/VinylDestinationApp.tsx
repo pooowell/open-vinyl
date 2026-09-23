@@ -1,4 +1,5 @@
 "use client";
+import SourceCredits from "@/components/SourceCredits";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -710,15 +711,6 @@ function LibraryWorkspace({
                       : "Search"}
                 <span className="title-period">.</span>
               </h1>
-              {view !== "wishlist" && (
-                <p>
-                  {view === "collection"
-                    ? `${owned.length} ${owned.length === 1 ? "record" : "records"} in your library`
-                    : view === "discover"
-                      ? `${visibleDiscovery.length} recommendations`
-                      : "Search by artist, album, or barcode."}
-                </p>
-              )}
             </div>
             <div className="page-actions">
               <button
@@ -973,7 +965,11 @@ function LibraryWorkspace({
                           aria-pressed={discoveryFilter === group}
                           onClick={() => setDiscoveryFilter(group)}
                         >
-                          {group === "all" ? "All" : discoveryGroups[group]}
+                          {group === "all"
+                            ? "All"
+                            : group === "popular"
+                              ? "Popular"
+                              : discoveryGroups[group]}
                         </button>
                       );
                     },
@@ -1031,19 +1027,7 @@ function LibraryWorkspace({
               <button onClick={() => setRetry((r) => r + 1)}>Try again</button>
             </div>
           )}
-          <footer className="workspace-footer" aria-label="Sources">
-            <a href="https://www.discogs.com/" target="_blank" rel="noreferrer">
-              Data provided by Discogs ↗
-            </a>
-            <span aria-hidden="true">·</span>
-            <a
-              href="https://coverartarchive.org/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Cover Art Archive ↗
-            </a>
-          </footer>
+          <SourceCredits />
         </div>
       </main>
       {toast && (

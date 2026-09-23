@@ -267,8 +267,9 @@ export default function ProfileSettings({
     <SocialShell username={initial.username} active="settings">
       <div className="social-page-heading">
         <div>
-          <span className="eyebrow">@{initial.username}</span>
-          <h1>Settings</h1>
+          <h1>
+            Settings<span className="title-period">.</span>
+          </h1>
         </div>
         <Link className="button" href={`/u/${initial.username}`}>
           View profile

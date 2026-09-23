@@ -1,14 +1,15 @@
 "use client";
+import SourceCredits from "@/components/SourceCredits";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Disc3, Heart, Plus, Search } from "lucide-react";
+import { Disc3, Search } from "lucide-react";
 import GuestAlbum from "@/components/GuestAlbum";
-import { Cover } from "@/components/RecordCard";
+import RecordCard from "@/components/RecordCard";
 import PeopleList, { type Person } from "@/components/PeopleList";
 import { apiRequest } from "@/lib/library-client";
 import { rememberPendingAdd } from "@/lib/pending-add";
-import { discogsLink, spotifyLink, type CatalogRecord } from "@/lib/library";
+import { type CatalogRecord } from "@/lib/library";
 export default function GuestHome() {
   const router = useRouter();
   const [selected, setSelected] = useState<CatalogRecord | null>(null);
@@ -89,11 +90,9 @@ export default function GuestHome() {
       </header>
       <main className="guest-main">
         <div className="guest-heading">
-          <div>
-            <span className="eyebrow">VINYL DESTINATION</span>
-            <h1>Discover</h1>
-          </div>
-          <p>Browse records and collections.</p>
+          <h1>
+            Discover<span className="title-period">.</span>
+          </h1>
         </div>
         <form
           className="catalog-search guest-search"
@@ -159,52 +158,18 @@ export default function GuestHome() {
         )}
         <div className="record-grid guest-record-grid">
           {records.map((r, i) => (
-            <article className="record-card" key={r.id}>
-              <button
-                className="record-open"
-                onClick={() => setSelected(r)}
-                aria-label={`Open ${r.title} by ${r.artist}`}
-              >
-                <Cover record={r} priority={i < 4} />
-                <h2 className="record-title">{r.title}</h2>
-              </button>
-              <p className="record-artist">{r.artist}</p>
-              <div className="social-record-actions">
-                <button
-                  className="button primary"
-                  onClick={() => add(r, "wanted")}
-                  aria-label={`Wishlist ${r.title}`}
-                >
-                  <Heart size={14} />
-                  Wishlist
-                </button>
-                <button
-                  className="button"
-                  onClick={() => add(r, "owned")}
-                  aria-label={`Add ${r.title} to collection`}
-                >
-                  <Plus size={17} />
-                </button>
-              </div>
-              <a
-                className="spotify-link"
-                href={spotifyLink(r)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Listen on Spotify ↗
-              </a>
-              {discogsLink(r) && (
-                <a
-                  className="source-link"
-                  href={discogsLink(r)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Data provided by Discogs ↗
-                </a>
-              )}
-            </article>
+            <RecordCard
+              key={r.id}
+              catalog={r}
+              busy={false}
+              priority={i < 4}
+              listen
+              wishlistFirst
+              onOpen={() => setSelected(r)}
+              onAction={(action) => {
+                if (action === "owned" || action === "wanted") add(r, action);
+              }}
+            />
           ))}
         </div>
         {busy && (
@@ -239,23 +204,7 @@ export default function GuestHome() {
           }}
         />
       )}
-      <footer className="social-footer">
-        <span>VINYL DESTINATION</span>
-        <span>
-          Data provided by{" "}
-          <a href="https://www.discogs.com/" target="_blank" rel="noreferrer">
-            Discogs ↗
-          </a>{" "}
-          · Alternate artwork:{" "}
-          <a
-            href="https://coverartarchive.org/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Cover Art Archive ↗
-          </a>
-        </span>
-      </footer>
+      <SourceCredits />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import RecordMenu from "@/components/RecordMenu";
 import { useRouter } from "next/navigation";
 import { rememberPendingAdd } from "@/lib/pending-add";
 import { createContext, useContext, useEffect, useState, useRef } from "react";
@@ -23,8 +24,10 @@ const Context = createContext<{
 export function SocialLibrary({
   username,
   children,
+  onSaved,
 }: {
   username?: string;
+  onSaved?: (record: LibraryRecord) => void;
   children: React.ReactNode;
 }) {
   const [records, setRecords] = useState<LibraryRecord[]>([]),
@@ -70,6 +73,7 @@ export function SocialLibrary({
         saved,
       ];
       setRecords(current.current);
+      onSaved?.(saved);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -91,32 +95,46 @@ export function SocialLibrary({
 export function SocialActions({
   catalog,
   path,
+  menu = false,
 }: {
   catalog: CatalogRecord;
   path: string;
+  menu?: boolean;
 }) {
   const router = useRouter();
   const state = useContext(Context);
   if (!state) return null;
+  function signUp(action: "owned" | "wanted") {
+    try {
+      rememberPendingAdd(catalog, action);
+    } catch {
+      // Signup remains available when browser storage is disabled.
+    }
+    router.push(`/signin?signup=1&next=${encodeURIComponent(path)}`);
+  }
+  const record = findLibraryRecord(catalog, state.records);
+  const busy = !state.ready || state.busy.has(record?.id || catalog.id);
+  if (menu)
+    return (
+      <RecordMenu
+        catalog={catalog}
+        record={record}
+        busy={busy}
+        wishlistFirst
+        listen
+        onAction={(action) => {
+          if (state.username) void state.act(catalog, action);
+          else if (action === "owned" || action === "wanted") signUp(action);
+        }}
+      />
+    );
   if (!state.username)
     return (
-      <button
-        className="button primary"
-        onClick={() => {
-          try {
-            rememberPendingAdd(catalog, "wanted");
-            router.push(`/signin?signup=1&next=${encodeURIComponent(path)}`);
-          } catch {
-            router.push(`/signin?signup=1&next=${encodeURIComponent(path)}`);
-          }
-        }}
-      >
+      <button className="button primary" onClick={() => signUp("wanted")}>
         <Heart size={15} />
         Wishlist
       </button>
     );
-  const record = findLibraryRecord(catalog, state.records);
-  const busy = !state.ready || state.busy.has(record?.id || catalog.id);
   return (
     <div className="social-record-actions">
       <button

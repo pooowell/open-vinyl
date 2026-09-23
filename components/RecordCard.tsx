@@ -1,12 +1,9 @@
 "use client";
 
 import AlbumCover from "@/components/AlbumCover";
-import WishlistMenu from "@/components/WishlistMenu";
-import { ArrowUpRight, Check, Heart, LoaderCircle, Plus } from "lucide-react";
+import RecordMenu from "@/components/RecordMenu";
+import { Check, Heart, LoaderCircle, Plus } from "lucide-react";
 import {
-  discogsLink,
-  pressingLine,
-  spotifyLink,
   type CatalogRecord,
   type LibraryAction,
   type LibraryRecord,
@@ -81,10 +78,9 @@ export default function RecordCard({
   onAction: (action: LibraryAction) => void;
   onDismiss?: () => void;
 }) {
-  const link = discogsLink(catalog);
   return (
     <article
-      className={`record-card${collection ? " collection-card" : ""}${wishlist ? " wishlist-card" : ""}`}
+      className={`record-card album-card${collection ? " collection-card" : ""}${wishlist ? " wishlist-card" : ""}`}
     >
       <button
         type="button"
@@ -96,61 +92,21 @@ export default function RecordCard({
         <span className="record-title" title={catalog.title}>
           {catalog.title}
         </span>
-        {!collection && (
-          <span className="record-artist" title={catalog.artist}>
-            {catalog.artist}
-          </span>
-        )}
+        <span className="record-artist" title={catalog.artist}>
+          {catalog.artist}
+        </span>
       </button>
-      {wishlist && (
-        <WishlistMenu
-          title={catalog.title}
-          owned={!!record?.owned}
-          busy={busy}
-          onAction={onAction}
-        />
-      )}
-      {!collection && !wishlist && (
-        <>
-          <div className="record-metadata" title={pressingLine(catalog)}>
-            {pressingLine(catalog)}
-          </div>
-          <RecordActions
-            record={record}
-            busy={busy}
-            onAction={onAction}
-            wishlistFirst={wishlistFirst}
-          />
-          {listen && (
-            <a
-              className="spotify-link"
-              href={spotifyLink(catalog)}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Find ${catalog.title} by ${catalog.artist} on Spotify`}
-            >
-              Listen on Spotify <ArrowUpRight size={14} aria-hidden="true" />
-            </a>
-          )}
-          <div className="record-bottom">
-            {link && (
-              <a href={link} target="_blank" rel="noreferrer">
-                Data provided by Discogs ↗
-              </a>
-            )}
-            {onDismiss && (
-              <button
-                type="button"
-                onClick={onDismiss}
-                disabled={busy}
-                aria-label={`Hide ${catalog.title}`}
-              >
-                Hide
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      <RecordMenu
+        catalog={catalog}
+        record={record}
+        busy={busy}
+        collection={collection}
+        wishlist={wishlist}
+        wishlistFirst={wishlistFirst}
+        listen={listen}
+        onAction={onAction}
+        onDismiss={onDismiss}
+      />
     </article>
   );
 }

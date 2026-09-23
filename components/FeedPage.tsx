@@ -1,14 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Radio, RefreshCw, Search } from "lucide-react";
+import { Radio, RefreshCw, Search } from "lucide-react";
 import SocialShell from "@/components/SocialShell";
 import { SocialLibrary, SocialActions } from "@/components/SocialLibrary";
 import { Cover } from "@/components/RecordCard";
 import { ProfileAvatar, Rating } from "@/components/ProfilePage";
 import PeopleList, { type Person } from "@/components/PeopleList";
 import { apiRequest } from "@/lib/library-client";
-import { discogsLink, spotifyLink } from "@/lib/library";
 import type { Activity } from "@/lib/social";
 export default function FeedPage({
   username,
@@ -76,8 +75,9 @@ export default function FeedPage({
     <SocialShell username={username} active="feed">
       <div className="social-page-heading">
         <div>
-          <span className="eyebrow">Following</span>
-          <h1>Feed</h1>
+          <h1>
+            Feed<span className="title-period">.</span>
+          </h1>
         </div>
         <button className="button" onClick={() => load()} disabled={busy}>
           <RefreshCw size={15} />
@@ -97,8 +97,7 @@ export default function FeedPage({
             )}
             {feed.activities.length ? (
               feed.activities.map((a) => {
-                const path = `/u/${a.username}/records/${a.record.id}`,
-                  source = discogsLink(a.record.catalog);
+                const path = `/u/${a.username}/records/${a.record.id}`;
                 return (
                   <article className="activity" key={a.id}>
                     <div className="activity-who">
@@ -128,35 +127,23 @@ export default function FeedPage({
                       <Link href={path}>
                         <Cover record={a.record.catalog} />
                       </Link>
-                      <div>
-                        <Link href={path}>
-                          <h2>{a.record.catalog.title}</h2>
-                          <p className="record-artist">
-                            {a.record.catalog.artist}
-                          </p>
-                        </Link>
+                      <div className="activity-copy">
+                        <div className="activity-caption">
+                          <Link href={path}>
+                            <h2>{a.record.catalog.title}</h2>
+                            <p className="record-artist">
+                              {a.record.catalog.artist}
+                            </p>
+                          </Link>
+                          <SocialActions
+                            catalog={a.record.catalog}
+                            path={path}
+                            menu
+                          />
+                        </div>
                         <Rating value={a.record.rating} />
                         {a.record.publicReview && (
                           <p className="feed-review">{a.record.publicReview}</p>
-                        )}
-                        <SocialActions catalog={a.record.catalog} path={path} />
-                        <a
-                          className="spotify-link"
-                          href={spotifyLink(a.record.catalog)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Listen <ArrowUpRight size={13} />
-                        </a>
-                        {source && (
-                          <a
-                            className="source-link"
-                            href={source}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Data provided by Discogs ↗
-                          </a>
                         )}
                       </div>
                     </div>

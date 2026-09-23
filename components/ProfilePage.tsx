@@ -160,7 +160,23 @@ export default function ProfilePage({
   );
   return (
     <SocialShell username={viewer} active="profile">
-      <SocialLibrary username={viewer}>
+      <SocialLibrary
+        username={viewer}
+        onSaved={
+          profile.isSelf
+            ? (saved) => {
+                setProfile((current) => ({
+                  ...current,
+                  records: current.records.map((record) =>
+                    record.catalog.id === saved.id
+                      ? { ...record, owned: saved.owned, wanted: saved.wanted }
+                      : record,
+                  ),
+                }));
+              }
+            : undefined
+        }
+      >
         {record ? (
           <>
             <Link href={path} className="text-button">
@@ -268,14 +284,30 @@ export default function ProfilePage({
             {records.length ? (
               <div className="record-grid public-record-grid">
                 {records.map((r, i) => (
-                  <article className="record-card collection-card" key={r.id}>
-                    <Link
-                      className="record-open"
-                      href={`${path}/records/${r.id}`}
-                    >
-                      <Cover record={r.catalog} priority={i < 4} />
-                      <span className="record-title">{r.catalog.title}</span>
-                    </Link>
+                  <article className="record-card" key={r.id}>
+                    <div className="album-card">
+                      <Link
+                        className="record-open"
+                        href={`${path}/records/${r.id}`}
+                        aria-label={`Open ${r.catalog.title} by ${r.catalog.artist}`}
+                      >
+                        <Cover record={r.catalog} priority={i < 4} />
+                        <span className="record-title" title={r.catalog.title}>
+                          {r.catalog.title}
+                        </span>
+                        <span
+                          className="record-artist"
+                          title={r.catalog.artist}
+                        >
+                          {r.catalog.artist}
+                        </span>
+                      </Link>
+                      <SocialActions
+                        catalog={r.catalog}
+                        path={`${path}/records/${r.id}`}
+                        menu
+                      />
+                    </div>
                     <Rating value={r.rating} />
                   </article>
                 ))}

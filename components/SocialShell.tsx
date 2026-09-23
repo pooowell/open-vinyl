@@ -1,4 +1,5 @@
 "use client";
+import SourceCredits from "@/components/SourceCredits";
 import Link from "next/link";
 import { Compass, Disc3, Library, Radio, UserRound } from "lucide-react";
 export default function SocialShell({
@@ -26,10 +27,7 @@ export default function SocialShell({
       <header className="social-header">
         <Link href="/" className="brand">
           <Disc3 size={23} />
-          <span>
-            VINYL <br />
-            DESTINATION
-          </span>
+          <span>VINYL DESTINATION</span>
         </Link>
         <nav className="social-nav" aria-label="Main navigation">
           {links.map(({ href, label, Icon, current }) => (
@@ -50,23 +48,7 @@ export default function SocialShell({
         )}
       </header>
       <main className="social-main">{children}</main>
-      <footer className="social-footer">
-        VINYL DESTINATION{" "}
-        <span>
-          Album data provided by{" "}
-          <a href="https://www.discogs.com/" target="_blank" rel="noreferrer">
-            Discogs ↗
-          </a>{" "}
-          · Alternate artwork:{" "}
-          <a
-            href="https://coverartarchive.org/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Cover Art Archive ↗
-          </a>
-        </span>
-      </footer>
+      <SourceCredits />
     </div>
   );
 }
