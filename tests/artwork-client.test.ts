@@ -8,11 +8,17 @@ const artwork = {
 const reply = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status });
 let fetchMock: ReturnType<typeof vi.fn>;
+let browserStorage: Map<string, string>;
 beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
+  browserStorage = new Map();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => browserStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => browserStorage.set(key, value),
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -96,4 +102,56 @@ it("backs off when the shared MusicBrainz slot is busy", async () => {
   await vi.advanceTimersByTimeAsync(1101);
   expect(await result).toEqual(artwork);
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("locks a slow cover to its fallback and keeps late artwork for a later visit", async () => {
+  let complete!: (response: Response) => void;
+  fetchMock.mockImplementation(
+    () =>
+      new Promise<Response>((resolve) => {
+        complete = resolve;
+      }),
+  );
+  const { resolveArtwork } = await import("@/lib/artwork-client");
+  const firstView = resolveArtwork("Sade", "Love Deluxe", "Album");
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(await firstView).toBeNull();
+  complete(reply({ artwork, cached: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await firstView).toBeNull();
+  expect(await resolveArtwork("Sade", "Love Deluxe", "Album")).toEqual(artwork);
+});
+
+it("reuses saved Archive artwork after a reload, without a new lookup", async () => {
+  fetchMock.mockResolvedValueOnce(reply({ artwork, cached: true }));
+  const firstPage = await import("@/lib/artwork-client");
+  expect(await firstPage.resolveArtwork("Sade", "Love Deluxe")).toEqual(
+    artwork,
+  );
+  vi.resetModules();
+  const secondPage = await import("@/lib/artwork-client");
+  expect(await secondPage.resolveArtwork("Sade", "Love Deluxe")).toEqual(
+    artwork,
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("recovers from expired or malformed browser artwork storage", async () => {
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(reply({ artwork, cached: true })),
+  );
+  const firstPage = await import("@/lib/artwork-client");
+  await firstPage.resolveArtwork("Sade", "Love Deluxe");
+  await vi.advanceTimersByTimeAsync(5 * 60 * 60 * 1000 + 1);
+  vi.resetModules();
+  await (
+    await import("@/lib/artwork-client")
+  ).resolveArtwork("Sade", "Love Deluxe");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  browserStorage.set("vinyl-artwork-v1", "invalid JSON");
+  vi.resetModules();
+  await (
+    await import("@/lib/artwork-client")
+  ).resolveArtwork("Sade", "Love Deluxe");
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });

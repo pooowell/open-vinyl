@@ -710,15 +710,15 @@ function LibraryWorkspace({
                       : "Search"}
                 <span className="title-period">.</span>
               </h1>
-              <p>
-                {view === "collection"
-                  ? `${owned.length} ${owned.length === 1 ? "record" : "records"} in your library`
-                  : view === "wishlist"
-                    ? `${wanted.length} ${wanted.length === 1 ? "record" : "records"} on your wishlist`
+              {view !== "wishlist" && (
+                <p>
+                  {view === "collection"
+                    ? `${owned.length} ${owned.length === 1 ? "record" : "records"} in your library`
                     : view === "discover"
                       ? `${visibleDiscovery.length} recommendations`
                       : "Search by artist, album, or barcode."}
-              </p>
+                </p>
+              )}
             </div>
             <div className="page-actions">
               <button
@@ -1031,29 +1031,18 @@ function LibraryWorkspace({
               <button onClick={() => setRetry((r) => r + 1)}>Try again</button>
             </div>
           )}
-          <footer className="workspace-footer">
-            <span>
-              VINYL DESTINATION
-              <span className="workspace-credits">
-                <a
-                  href="https://www.discogs.com/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Data provided by Discogs ↗
-                </a>
-                <a
-                  href="https://coverartarchive.org/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Artwork from Cover Art Archive ↗
-                </a>
-              </span>
-            </span>
-            <button onClick={() => setToolsOpen(true)}>
-              Library tools <ArrowRight size={12} />
-            </button>
+          <footer className="workspace-footer" aria-label="Sources">
+            <a href="https://www.discogs.com/" target="_blank" rel="noreferrer">
+              Data provided by Discogs ↗
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="https://coverartarchive.org/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Cover Art Archive ↗
+            </a>
           </footer>
         </div>
       </main>

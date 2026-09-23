@@ -1,14 +1,8 @@
 "use client";
 
 import AlbumCover from "@/components/AlbumCover";
-import {
-  ArrowUpRight,
-  Check,
-  Heart,
-  LoaderCircle,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import WishlistMenu from "@/components/WishlistMenu";
+import { ArrowUpRight, Check, Heart, LoaderCircle, Plus } from "lucide-react";
 import {
   discogsLink,
   pressingLine,
@@ -99,42 +93,22 @@ export default function RecordCard({
         aria-label={`Open ${catalog.title} by ${catalog.artist}`}
       >
         <Cover record={catalog} priority={priority} />
-        <span className="record-title">{catalog.title}</span>
-        {!collection && <span className="record-artist">{catalog.artist}</span>}
+        <span className="record-title" title={catalog.title}>
+          {catalog.title}
+        </span>
+        {!collection && (
+          <span className="record-artist" title={catalog.artist}>
+            {catalog.artist}
+          </span>
+        )}
       </button>
       {wishlist && (
-        <div className="wishlist-actions">
-          <button
-            type="button"
-            aria-label={`Remove ${catalog.title} from wishlist`}
-            title="Remove from wishlist"
-            disabled={busy}
-            onClick={() => onAction("wanted")}
-          >
-            <Trash2 size={17} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label={
-              record?.owned
-                ? `${catalog.title} is already in your collection`
-                : `Add ${catalog.title} to collection`
-            }
-            title={
-              record?.owned ? "Already in collection" : "Add to collection"
-            }
-            disabled={busy || record?.owned}
-            onClick={() => onAction("owned")}
-          >
-            {busy ? (
-              <LoaderCircle className="spin" size={18} aria-hidden="true" />
-            ) : record?.owned ? (
-              <Check size={18} aria-hidden="true" />
-            ) : (
-              <Plus size={18} aria-hidden="true" />
-            )}
-          </button>
-        </div>
+        <WishlistMenu
+          title={catalog.title}
+          owned={!!record?.owned}
+          busy={busy}
+          onAction={onAction}
+        />
       )}
       {!collection && !wishlist && (
         <>
