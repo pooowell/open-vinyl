@@ -1,7 +1,14 @@
 "use client";
 
 import AlbumCover from "@/components/AlbumCover";
-import { ArrowUpRight, Check, Heart, LoaderCircle, Plus } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  Heart,
+  LoaderCircle,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import {
   discogsLink,
   pressingLine,
@@ -61,6 +68,7 @@ export default function RecordCard({
   busy,
   priority,
   collection = false,
+  wishlist = false,
   listen = false,
   wishlistFirst = false,
   onOpen,
@@ -72,6 +80,7 @@ export default function RecordCard({
   busy: boolean;
   priority?: boolean;
   collection?: boolean;
+  wishlist?: boolean;
   listen?: boolean;
   wishlistFirst?: boolean;
   onOpen: () => void;
@@ -80,7 +89,9 @@ export default function RecordCard({
 }) {
   const link = discogsLink(catalog);
   return (
-    <article className={`record-card${collection ? " collection-card" : ""}`}>
+    <article
+      className={`record-card${collection ? " collection-card" : ""}${wishlist ? " wishlist-card" : ""}`}
+    >
       <button
         type="button"
         className="record-open"
@@ -91,7 +102,41 @@ export default function RecordCard({
         <span className="record-title">{catalog.title}</span>
         {!collection && <span className="record-artist">{catalog.artist}</span>}
       </button>
-      {!collection && (
+      {wishlist && (
+        <div className="wishlist-actions">
+          <button
+            type="button"
+            aria-label={`Remove ${catalog.title} from wishlist`}
+            title="Remove from wishlist"
+            disabled={busy}
+            onClick={() => onAction("wanted")}
+          >
+            <Trash2 size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={
+              record?.owned
+                ? `${catalog.title} is already in your collection`
+                : `Add ${catalog.title} to collection`
+            }
+            title={
+              record?.owned ? "Already in collection" : "Add to collection"
+            }
+            disabled={busy || record?.owned}
+            onClick={() => onAction("owned")}
+          >
+            {busy ? (
+              <LoaderCircle className="spin" size={18} aria-hidden="true" />
+            ) : record?.owned ? (
+              <Check size={18} aria-hidden="true" />
+            ) : (
+              <Plus size={18} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      )}
+      {!collection && !wishlist && (
         <>
           <div className="record-metadata" title={pressingLine(catalog)}>
             {pressingLine(catalog)}

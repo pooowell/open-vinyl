@@ -6,8 +6,15 @@ export type Artwork = {
 type Group = {
   id: string;
   title: string;
+  "primary-type"?: string;
   "artist-credit"?: { name?: string; artist?: { name: string } }[];
 };
+export type ArtworkKind = "Album" | "Single" | "EP";
+export function artworkKind(formats: string[]): ArtworkKind | undefined {
+  if (formats.some((format) => /^EP$/i.test(format))) return "EP";
+  if (formats.some((format) => /^Single$/i.test(format))) return "Single";
+  if (formats.some((format) => /^(Album|LP)$/i.test(format))) return "Album";
+}
 const clean = (s: string) =>
   s
     .normalize("NFKD")
@@ -20,9 +27,11 @@ export function exactReleaseGroup(
   groups: Group[],
   artist: string,
   title: string,
+  kind?: ArtworkKind,
 ) {
   const matches = groups.filter(
     (g) =>
+      (!kind || g["primary-type"] === kind) &&
       clean(g.title) === clean(title) &&
       clean(
         (g["artist-credit"] || [])
@@ -41,16 +50,20 @@ export function approvedArtwork(images: unknown, mbid: string): Artwork | null {
     try {
       const parsed = new URL(url);
       if (
-        parsed.protocol === "https:" &&
+        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
         (parsed.hostname === "coverartarchive.org" ||
           parsed.hostname === "archive.org" ||
           parsed.hostname.endsWith(".archive.org"))
-      )
+      ) {
+        // Older Archive metadata still returns HTTP thumbnail links.
+        // Upgrade only the known hosts; images are always served over HTTPS.
+        parsed.protocol = "https:";
         return {
           image: parsed.href,
           sourceUrl: `https://musicbrainz.org/release-group/${mbid}`,
           credit: "Cover Art Archive",
         };
+      }
     } catch {
       /* Unknown image URL: keep the placeholder. */
     }

@@ -9,21 +9,24 @@ const agent =
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    const { artist, title } = z
+    const { artist, title, kind } = z
       .object({
         artist: z.string().trim().min(1).max(200),
         title: z.string().trim().min(1).max(200),
+        kind: z.enum(["Album", "Single", "EP"]).optional(),
       })
       .parse(await readJson(request, 1500));
     const key = createHash("sha256")
-        .update(`${artist.toLowerCase()}\n${title.toLowerCase()}`)
+        .update(
+          `v2\n${artist.toLowerCase()}\n${title.toLowerCase()}\n${kind || ""}`,
+        )
         .digest("hex"),
       db = getDb();
     const { rows } = await db.query(
       "SELECT data FROM vinyl_artwork_cache WHERE key=$1 AND checked_at>now()-interval '5 hours'",
       [key],
     );
-    if (rows.length) return json({ artwork: rows[0].data });
+    if (rows.length) return json({ artwork: rows[0].data, cached: true });
     await requestBudget(request, "artwork", 30, 60);
     // One shared slot per 1.1 seconds across all server instances, without queuing work.
     const slot = await db.query(
@@ -37,7 +40,7 @@ export async function POST(request: Request) {
     const url = new URL("https://musicbrainz.org/ws/2/release-group/");
     url.searchParams.set(
       "query",
-      `releasegroup:${quote(title)} AND artist:${quote(artist)}`,
+      `releasegroup:${quote(title)} AND artist:${quote(artist)}${kind ? ` AND primarytype:${kind.toLowerCase()}` : ""}`,
     );
     url.searchParams.set("fmt", "json");
     url.searchParams.set("limit", "10");
@@ -47,7 +50,12 @@ export async function POST(request: Request) {
     });
     if (!response.ok) throw new ApiError("Artwork lookup is unavailable.", 503);
     const value = await response.json(),
-      mbid = exactReleaseGroup(value["release-groups"] || [], artist, title);
+      mbid = exactReleaseGroup(
+        value["release-groups"] || [],
+        artist,
+        title,
+        kind,
+      );
     let artwork = null;
     if (mbid) {
       const cover = await fetch(
@@ -66,7 +74,7 @@ export async function POST(request: Request) {
       "INSERT INTO vinyl_artwork_cache(key,data) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET data=$2,checked_at=now()",
       [key, artwork],
     );
-    return json({ artwork });
+    return json({ artwork, cached: false });
   } catch (e) {
     return apiError(e);
   }

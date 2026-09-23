@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { exactReleaseGroup, approvedArtwork } from "@/lib/artwork";
+import { artworkKind, exactReleaseGroup, approvedArtwork } from "@/lib/artwork";
 import { searchEquipment } from "@/lib/equipment";
 const id = "12345678-1234-1234-1234-123456789012";
 const group = { id, title: "Love Deluxe", "artist-credit": [{ name: "Sade" }] };
@@ -25,13 +25,31 @@ it("uses only approved front artwork from trusted HTTPS archive hosts", () => {
   expect(approvedArtwork([{ ...cover, front: false }], id)).toBe(null);
   expect(approvedArtwork([{ ...cover, approved: false }], id)).toBe(null);
   for (const url of [
-    "http://archive.org/cover.jpg",
+    "http://untrusted.test/cover.jpg",
+    "ftp://archive.org/cover.jpg",
     "https://archive.org.evil.test/image.jpg",
     "javascript:alert(1)",
   ])
     expect(
       approvedArtwork([{ ...cover, thumbnails: { "500": url } }], id),
     ).toBe(null);
+});
+
+it("upgrades legacy Archive thumbnails to HTTPS", () => {
+  expect(
+    approvedArtwork(
+      [
+        {
+          front: true,
+          approved: true,
+          thumbnails: {
+            large: "http://coverartarchive.org/release/example/cover-500.jpg",
+          },
+        },
+      ],
+      id,
+    )?.image,
+  ).toBe("https://coverartarchive.org/release/example/cover-500.jpg");
 });
 it("searches equipment by model and category", () => {
   expect(searchEquipment("turntable", "lp120")[0].model).toBe(
@@ -57,4 +75,35 @@ it("accepts current Cover Art Archive thumbnail endpoints", () => {
       id,
     )?.image,
   ).toContain("coverartarchive.org");
+});
+
+it("distinguishes an album from a same-named single using the record format", () => {
+  const album = { ...group, "primary-type": "Album" };
+  const single = {
+    ...group,
+    id: "22345678-1234-1234-1234-123456789012",
+    "primary-type": "Single",
+  };
+  expect(artworkKind(["Vinyl", "LP", "Reissue"])).toBe("Album");
+  expect(artworkKind(["Vinyl", '12"', "EP"])).toBe("EP");
+  expect(artworkKind(["Vinyl", '7"', "Single"])).toBe("Single");
+  expect(artworkKind(["Vinyl"])).toBeUndefined();
+  expect(
+    exactReleaseGroup([single, album], "Sade", "Love Deluxe", "Album"),
+  ).toBe(id);
+  expect(
+    exactReleaseGroup([single, album], "Sade", "Love Deluxe", "Single"),
+  ).toBe(single.id);
+  expect(exactReleaseGroup([single, album], "Sade", "Love Deluxe")).toBeNull();
+  expect(
+    exactReleaseGroup([single], "Sade", "Love Deluxe", "Album"),
+  ).toBeNull();
+  expect(
+    exactReleaseGroup(
+      [album, { ...album, id: single.id }],
+      "Sade",
+      "Love Deluxe",
+      "Album",
+    ),
+  ).toBeNull();
 });

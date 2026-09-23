@@ -3,58 +3,35 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Disc3 } from "lucide-react";
 import type { CatalogRecord } from "@/lib/library";
-import type { Artwork } from "@/lib/artwork";
-import { apiRequest, RequestError } from "@/lib/library-client";
-let queue: Promise<unknown> = Promise.resolve();
-const lookups = new Map<string, Promise<Artwork | null>>();
-function lookup(record: CatalogRecord) {
-  const key = `${record.artist}\n${record.title}`;
-  const prior = lookups.get(key);
-  if (prior) return prior;
-  const next = queue.then(async () => {
-    try {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          return (
-            await apiRequest<{ artwork: Artwork | null }>("/api/artwork", {
-              artist: record.artist,
-              title: record.title,
-            })
-          ).artwork;
-        } catch (e) {
-          if (!(e instanceof RequestError) || e.status !== 429 || attempt === 2)
-            return null;
-          await new Promise((r) => setTimeout(r, 1600));
-        }
-      }
-      return null;
-    } finally {
-      await new Promise((r) => setTimeout(r, 1100));
-    }
-  });
-  queue = next.catch(() => null);
-  lookups.set(key, next);
-  return next;
+import { artworkKind, type Artwork } from "@/lib/artwork";
+import { lookupArtwork } from "@/lib/artwork-client";
+
+type CoverProps = { record: CatalogRecord; priority?: boolean };
+
+export default function AlbumCover(props: CoverProps) {
+  // A different album must never inherit the previous album's artwork or errors.
+  return (
+    <AlbumImage
+      key={`${props.record.artist}\n${props.record.title}\n${artworkKind(props.record.formats) || ""}`}
+      {...props}
+    />
+  );
 }
-export default function AlbumCover({
-  record,
-  priority = false,
-}: {
-  record: CatalogRecord;
-  priority?: boolean;
-}) {
-  const [failed, setFailed] = useState(false),
-    [artwork, setArtwork] = useState<Artwork | null>(null),
-    [fallbackFailed, setFallbackFailed] = useState(false);
+
+function AlbumImage({ record, priority = false }: CoverProps) {
+  const { artist, title } = record;
+  const kind = artworkKind(record.formats);
+  const [artwork, setArtwork] = useState<Artwork | null>(null);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
   const node = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (record.image && !failed) return;
     let active = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
+        if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        void lookup(record).then((value) => {
+        void lookupArtwork(artist, title, kind).then((value) => {
           if (active) setArtwork(value);
         });
       },
@@ -65,40 +42,40 @@ export default function AlbumCover({
       active = false;
       observer.disconnect();
     };
-  }, [record, failed]);
-  const image =
-    record.image && !failed
-      ? record.image
-      : !fallbackFailed
-        ? artwork?.image
-        : undefined;
+  }, [artist, title, kind]);
+
+  const images = [...new Set([record.image, artwork?.image])].filter(
+    (url): url is string => !!url && !failedImages.includes(url),
+  );
+  const archiveCover = !!artwork && images.includes(artwork.image);
   return (
-    <div className="record-cover" ref={node}>
-      {image ? (
-        <Image
-          src={image}
-          alt={`${record.title} album cover`}
-          fill
-          sizes="(max-width: 600px) 45vw, (max-width: 1100px) 28vw, 22vw"
-          loading={priority ? "eager" : "lazy"}
-          onError={() => {
-            if (record.image && !failed) setFailed(true);
-            else setFallbackFailed(true);
-          }}
-        />
+    <div
+      className="record-cover"
+      ref={node}
+      title={
+        archiveCover
+          ? "Album artwork from Cover Art Archive; pressing artwork may differ."
+          : undefined
+      }
+    >
+      {images.length ? (
+        images.map((image, index) => (
+          <Image
+            key={image}
+            src={image}
+            alt={index === images.length - 1 ? `${title} album cover` : ""}
+            aria-hidden={index !== images.length - 1 || undefined}
+            fill
+            sizes="(max-width: 600px) 45vw, (max-width: 1100px) 28vw, 22vw"
+            loading={priority ? "eager" : "lazy"}
+            onError={() => setFailedImages((failed) => [...failed, image])}
+          />
+        ))
       ) : (
         <div className="cover-missing">
           <Disc3 size={48} strokeWidth={1} />
-          <span>{record.artist}</span>
+          <span>{artist}</span>
         </div>
-      )}
-      {artwork && image === artwork.image && (
-        <span
-          className="artwork-credit"
-          title="Album artwork from Cover Art Archive via MusicBrainz; pressing artwork may differ."
-        >
-          Cover Art Archive
-        </span>
       )}
     </div>
   );

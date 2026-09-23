@@ -417,8 +417,10 @@ svg {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.collection-attribution {
-  display: block;
+.workspace-credits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
   margin-top: 6px;
   letter-spacing: 0;
   text-transform: none;
@@ -2731,17 +2733,6 @@ button {
   gap: 18px;
   padding: 15px 0;
 }
-.artwork-credit {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 5px 7px;
-  background: #000b;
-  color: #ddd;
-  font-size: 8px;
-  text-align: right;
-}
 .mobile-social-links {
   display: none;
 }
@@ -3198,5 +3189,66 @@ button {
   }
   .feed-layout {
     gap: 22px;
+  }
+}
+
+/* Wishlist: covers first, one metadata line, and two compact touch targets. */
+.wishlist-grid.list-view {
+  gap: 0;
+}
+.wishlist-card .record-title {
+  margin-top: 10px;
+}
+.wishlist-card .record-artist {
+  min-width: 0;
+  margin-top: 2px;
+}
+.wishlist-actions {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.wishlist-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 5px;
+  color: #ddd;
+  background: #1b1b1b;
+  transition:
+    color 120ms ease,
+    background 120ms ease;
+}
+.wishlist-actions button:hover:not(:disabled) {
+  color: #fff;
+  background: #242424;
+}
+.list-view .wishlist-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px 0;
+}
+.list-view .wishlist-card .record-open {
+  grid-template-columns: 52px minmax(0, 1fr);
+  column-gap: 12px;
+}
+.list-view .wishlist-card .record-title {
+  align-self: end;
+  margin: 0;
+}
+.list-view .wishlist-card .record-artist {
+  align-self: start;
+  grid-column: 2;
+}
+.list-view .wishlist-actions {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wishlist-actions button {
+    transition: none;
   }
 }

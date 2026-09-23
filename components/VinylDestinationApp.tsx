@@ -856,6 +856,7 @@ function LibraryWorkspace({
                 catalogs={visibleLibrary.map((r) => r.catalog)}
                 list={layout === "list"}
                 collection={view === "collection"}
+                wishlist={view === "wishlist"}
               />
             ) : (
               <div className="empty-state">
@@ -1033,16 +1034,22 @@ function LibraryWorkspace({
           <footer className="workspace-footer">
             <span>
               VINYL DESTINATION
-              {view === "collection" && owned.length > 0 && (
+              <span className="workspace-credits">
                 <a
-                  className="collection-attribution"
                   href="https://www.discogs.com/"
                   target="_blank"
                   rel="noreferrer"
                 >
                   Data provided by Discogs ↗
                 </a>
-              )}
+                <a
+                  href="https://coverartarchive.org/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Artwork from Cover Art Archive ↗
+                </a>
+              </span>
             </span>
             <button onClick={() => setToolsOpen(true)}>
               Library tools <ArrowRight size={12} />
@@ -1256,6 +1263,7 @@ function RecordGrid({
   list = false,
   dismissible = false,
   collection = false,
+  wishlist = false,
   listen = false,
   wishlistFirst = false,
 }: {
@@ -1267,11 +1275,14 @@ function RecordGrid({
   list?: boolean;
   dismissible?: boolean;
   collection?: boolean;
+  wishlist?: boolean;
   listen?: boolean;
   wishlistFirst?: boolean;
 }) {
   return (
-    <div className={`record-grid ${list ? "list-view" : ""}`}>
+    <div
+      className={`record-grid ${list ? "list-view" : ""}${wishlist ? " wishlist-grid" : ""}`}
+    >
       {catalogs.map((catalog, index) => (
         <RecordCard
           key={catalog.id}
@@ -1280,6 +1291,7 @@ function RecordGrid({
           busy={pending.has(records.get(catalog.id)?.id || catalog.id)}
           priority={index < 4}
           collection={collection}
+          wishlist={wishlist}
           listen={listen}
           wishlistFirst={wishlistFirst}
           onOpen={() => onOpen(catalog)}
