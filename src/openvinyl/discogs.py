@@ -173,10 +173,11 @@ def release_rows(r: dict, dump: date) -> dict[str, list[tuple]] | None:
         return None
     rid = int(r["@id"])
     master = r.get("master_id")
+    master_id = to_int(text_of(master)) or None  # the dump writes 0 for "no master"
     out = {
         "release": [(
-            rid, clean(r.get("title")) or "", to_int(text_of(master)),
-            (master.get("@is_main_release") == "true") if isinstance(master, dict) else None,
+            rid, clean(r.get("title")) or "", master_id,
+            (master.get("@is_main_release") == "true") if master_id and isinstance(master, dict) else None,
             clean(r.get("country")), clean(r.get("released")),
             [g for g in as_list(r.get("genres")) if g], [s for s in as_list(r.get("styles")) if s],
             clean(r.get("data_quality")), dump, json.dumps(r, ensure_ascii=False),
