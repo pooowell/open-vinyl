@@ -1,0 +1,20 @@
+[project]
+name = "openvinyl"
+version = "0.1.0"
+description = "Open-source vinyl catalog, identification and grading platform built on open data."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "psycopg[binary]>=3.2",
+]
+
+[project.scripts]
+openvinyl = "openvinyl.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openvinyl"]
