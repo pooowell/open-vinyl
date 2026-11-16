@@ -92,6 +92,9 @@ These are the same kinds of sources OneMusicAPI uses. Each one is either kept, s
 | **AcoustID** | Identify a *recording* from audio, e.g. a needle-drop clip, to narrow down candidates | Database CC BY-SA; free API for non-commercial use, commercial use needs a plan | API with your own key, optional | **Later, optional** |
 | FreeDB / GnuDB | CD table-of-contents lookup | Mixed; FreeDB shut down in 2020 | n/a | **Drop**: CD-only, useless for vinyl |
 | User submissions | New releases, corrections, runout photos | Contributors agree to CC0 | Review queue | Use |
+| **ListenBrainz** | Listening counts per artist and album: a demand signal for rarity and value | CC0 | Dumps twice a month | **Use, later** |
+| eBay Browse API | Live active listings matched to a pressing, shown as "on eBay now" | eBay API License: no storing past delisting, no price modeling (§9.5), no redistribution | Each install uses its own key | **Display only, never stored or priced** |
+| Popsike, 45cat/45worlds, Discogs prices | Sold prices, singles data | Terms forbid automated collection | n/a | **Don't use** |
 
 **What makes ours different: field-level provenance and fixed source priority.** The merged record never just overwrites. Every field keeps its value from each source plus a chosen value, and the choice follows written rules:
 
@@ -103,6 +106,32 @@ These are the same kinds of sources OneMusicAPI uses. Each one is either kept, s
 | Artwork | CAA link only | Licensing |
 
 When sources disagree on a chosen field, the record gets a `conflict` flag. That flag is shown in the API and feeds the review queue.
+
+## Pricing
+
+Decided 2026-11-16: **no price data derived from eBay or Discogs.**
+
+eBay's API License Agreement (read 2026-11-16, https://www.edp.ebay.com/join/api-license-agreement):
+- §9.5: no using eBay content "to suggest or model prices for items listed on eBay."
+- §8.1.4: "average selling price" and site-wide statistics need eBay's express written permission.
+- §5: eBay owns content "created or derived therefrom," so a computed median counts.
+- §8.1.2(1), §16.3: delete listings once they're no longer public; delete everything within 10 days of termination.
+- §9.7, §9.10: no redistribution, no machine learning on eBay content. Sold data is a "Restricted API" (§1, §8.4).
+
+So the plan is:
+1. **Live listings, display only.** An install with its own eBay key shows active listings matched to a pressing ("on eBay now"), refreshed within 6 hours, never stored or turned into prices.
+2. **Our own price index** from data eBay doesn't own: user-reported purchases and sales (price, currency, condition for record and sleeve, date, venue; a user's own eBay purchase is their data), and partner shop sales. Published CC0 with the user's consent.
+3. Later, optionally: ask eBay for written permission, with a working pressing matcher as the pitch.
+
+### How others do it (2026-11-16)
+
+| App | Catalog | Identification | Prices |
+| --- | --- | --- | --- |
+| RecordScanner (recordscanner.com) | Discogs API | Cover photo first (Google Vision, Gemini, Bing visual search, Weaviate vector DB), then barcode or catno. No runout. | **Discogs marketplace lookups**: "real-time market prices, from the lowest to the highest"; the privacy policy says price checks "search Discogs and calculate a record value." Also lists records on Discogs for the user, and refers collection buyouts to Rough Trade's "We Buy Vinyl." |
+| Waxlog (waxlog.com) | Discogs API, synced from the user's Discogs account | None; imports the collection | None; affiliate "find a copy" links |
+| Popsike (popsike.com) | None | Free-text search over listing titles | eBay completed sales since 2004, 30M+, records over ~$20. Personal use only; no scraping, no API. |
+
+Takeaway: everyone depends on Discogs, and nobody prices at the pressing level. Pressing-level identification (runout, label, catno) plus an open price history is the gap.
 
 ## Architecture
 
@@ -242,7 +271,8 @@ Each one is usable on its own. Approximate effort assumes nights and weekends.
 | Merge strategy | Keep every source's value and choose by written rules | Last write wins / one merged record | Traceable; disagreements visible; rules can be tuned without re-ingesting |
 | Cross-source linking | Rounds from cheapest to most expensive (IDs → barcode → catno → fuzzy → model) | Fuzzy match everything | Precision first; model cost only on the leftovers |
 | Descriptions | Link via Wikidata | Copy Wikipedia text | CC BY-SA share-alike would contaminate a CC0 snapshot |
-| Artwork | Link to CAA | Re-host images | Images aren't CC0 |
+| Artwork | Link to CAA; keep only image embeddings for cover matching | Re-host images | Images aren't CC0; an embedding is enough to match a photo |
+| Pricing | Our own sales data (user-reported, partner shops) | eBay-derived price index | eBay's API license forbids modeling prices or averaging selling prices without written permission |
 | FreeDB/GnuDB | Drop | Include for parity | CD-only and FreeDB is defunct; no value for vinyl |
 
 ## Open questions

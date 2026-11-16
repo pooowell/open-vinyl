@@ -24,7 +24,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
         rows = conn.execute(
             """select table_schema || '.' || table_name
                  from information_schema.tables
-                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'ops') and table_type = 'BASE TABLE'
+                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'cover', 'wikidata', 'ops') and table_type = 'BASE TABLE'
                 order by 1"""
         ).fetchall()
         for (name,) in rows:
@@ -45,6 +45,27 @@ def cmd_ingest_mb(args: argparse.Namespace) -> int:
     return musicbrainz.main_ingest(args.part, args.export)
 
 
+def cmd_embed_covers(args: argparse.Namespace) -> int:
+    from openvinyl import covers
+
+    covers.backfill(args.limit, args.workers, log=lambda m: print(m, flush=True))
+    return 0
+
+
+def cmd_ingest_wikidata(_args: argparse.Namespace) -> int:
+    from openvinyl import wikidata
+
+    wikidata.load(log=lambda m: print(m, flush=True))
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    uvicorn.run("openvinyl.api:app", host=args.host, port=args.port, reload=args.reload)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="openvinyl")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -57,9 +78,19 @@ def main(argv: list[str] | None = None) -> int:
     ing.add_argument("--limit", type=int, help="stop after this many kept records (for testing)")
     ing.set_defaults(func=cmd_ingest)
     mb = sub.add_parser("ingest-mb", help="load a MusicBrainz full export (replaces the loaded tables)")
-    mb.add_argument("part", choices=["core", "cover-art", "all"])
+    mb.add_argument("part", choices=["core", "tracks", "cover-art", "all"])
     mb.add_argument("--export", required=True, help="export folder name, e.g. 20261114-002230")
     mb.set_defaults(func=cmd_ingest_mb)
+    sub.add_parser("ingest-wikidata", help="pull Wikidata items with a Discogs ID (replaces wikidata.*)").set_defaults(func=cmd_ingest_wikidata)
+    srv = sub.add_parser("serve", help="run the HTTP API (docs at /docs)")
+    srv.add_argument("--host", default="127.0.0.1")
+    srv.add_argument("--port", type=int, default=8000)
+    srv.add_argument("--reload", action="store_true")
+    srv.set_defaults(func=cmd_serve)
+    emb = sub.add_parser("embed-covers", help="embed Cover Art Archive front covers (resumable)")
+    emb.add_argument("--limit", type=int, default=1000, help="covers to embed in this run")
+    emb.add_argument("--workers", type=int, default=4, help="parallel image downloads")
+    emb.set_defaults(func=cmd_embed_covers)
     args = parser.parse_args(argv)
     return args.func(args)
 

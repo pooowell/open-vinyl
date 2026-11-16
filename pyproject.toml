@@ -6,11 +6,20 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.163.1",
     "psycopg[binary]>=3.2",
+    "python-multipart>=0.0.34",
+    "uvicorn[standard]>=0.54.0",
 ]
 
 [project.scripts]
 openvinyl = "openvinyl.cli:main"
+
+[project.optional-dependencies]
+embed = [
+    "open-clip-torch>=4.2.2",
+    "pillow>=13.0.0",
+]
 
 [build-system]
 requires = ["hatchling"]

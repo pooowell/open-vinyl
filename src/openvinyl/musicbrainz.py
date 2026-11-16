@@ -44,6 +44,14 @@ PARTS = {
         ],
         "after": ["refresh materialized view musicbrainz.discogs_xref", "analyze musicbrainz.discogs_xref"],
     },
+    "tracks": {
+        # Same tarball as core, loaded separately because it's the bulk of the rows.
+        "file": "mbdump.tar.bz2",
+        "schema": "musicbrainz",
+        "member_prefix": "mbdump/",
+        "tables": ["recording", "track"],
+        "after": [],
+    },
     "cover-art": {
         "file": "mbdump-cover-art-archive.tar.bz2",
         "schema": "cover_art_archive",
