@@ -24,7 +24,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
         rows = conn.execute(
             """select table_schema || '.' || table_name
                  from information_schema.tables
-                where table_schema in ('discogs', 'ops')
+                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'ops') and table_type = 'BASE TABLE'
                 order by 1"""
         ).fetchall()
         for (name,) in rows:
@@ -39,6 +39,12 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     return discogs.main_ingest(args.entity, args.dump, args.file, args.limit)
 
 
+def cmd_ingest_mb(args: argparse.Namespace) -> int:
+    from openvinyl import musicbrainz
+
+    return musicbrainz.main_ingest(args.part, args.export)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="openvinyl")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -50,6 +56,10 @@ def main(argv: list[str] | None = None) -> int:
     ing.add_argument("--file", help="path to the .xml.gz (default: data/discogs_<date>_<entity>.xml.gz)")
     ing.add_argument("--limit", type=int, help="stop after this many kept records (for testing)")
     ing.set_defaults(func=cmd_ingest)
+    mb = sub.add_parser("ingest-mb", help="load a MusicBrainz full export (replaces the loaded tables)")
+    mb.add_argument("part", choices=["core", "cover-art", "all"])
+    mb.add_argument("--export", required=True, help="export folder name, e.g. 20261114-002230")
+    mb.set_defaults(func=cmd_ingest_mb)
     args = parser.parse_args(argv)
     return args.func(args)
 
