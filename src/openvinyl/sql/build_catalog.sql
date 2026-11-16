@@ -1,0 +1,169 @@
+-- Rebuild catalog.album and catalog.pressing. Runs in one transaction (see catalog.py).
+-- Grouping rules, in order:
+--   1. release has a Discogs master that exists       -> album m<master>, link discogs_master, 1.0
+--   2. no master, but same first artist + normalized title as releases of exactly ONE master
+--                                                     -> that master, link probable_master, 0.8
+--   3. still no album, and other no-master releases share first artist + normalized title
+--                                                     -> album g<lowest id>, link grouped, 0.8
+--   4. otherwise                                       -> album r<release id>, link own, 1.0
+-- "Various" (194) and "Unknown Artist" (355) never group by title: too many unrelated
+-- compilations share titles like "Greatest Hits".
+
+create temp table rel on commit drop as
+select r.id, r.master_id, r.title, r.released, r.country,
+       ra.artist_id as a0,
+       discogs.norm_code(r.title) as tkey,
+       exists (select 1 from discogs.master m where m.id = r.master_id) as master_exists
+  from discogs.release r
+  left join discogs.release_artist ra on ra.release_id = r.id and ra.position = 0;
+create index on rel (a0, tkey);
+analyze rel;
+
+create temp table assign (
+    release_id bigint primary key, album_id text not null, link text not null,
+    confidence real not null, reason text
+) on commit drop;
+
+-- 1. Discogs masters
+insert into assign
+select id, 'm' || master_id, 'discogs_master', 1.0, null from rel where master_exists;
+
+-- 2. probable master: same artist + title as releases of exactly one master
+insert into assign
+select n.id, 'm' || min(o.master_id), 'probable_master', 0.8,
+       'same artist and title as ' || count(*) || ' release(s) in this master'
+  from rel n
+  join rel o on o.a0 = n.a0 and o.tkey = n.tkey and o.master_exists
+ where not n.master_exists and n.a0 is not null and n.a0 not in (194, 355) and n.tkey is not null
+ group by n.id
+having count(distinct o.master_id) = 1;
+
+-- 3. our own groups among what's left
+insert into assign
+select r.id, 'g' || min(r.id) over w, 'grouped', 0.8,
+       'same artist and title as ' || (count(*) over w) - 1 || ' other release(s) without a master'
+  from rel r
+ where not exists (select 1 from assign a where a.release_id = r.id)
+   and r.a0 is not null and r.a0 not in (194, 355) and r.tkey is not null
+   and (r.a0, r.tkey) in (select a0, tkey from rel x
+                           where not exists (select 1 from assign a where a.release_id = x.id)
+                           group by a0, tkey having count(*) > 1)
+window w as (partition by r.a0, r.tkey);
+
+-- 4. everything else is its own album
+insert into assign
+select id, 'r' || id, 'own', 1.0, null from rel r
+ where not exists (select 1 from assign a where a.release_id = r.id);
+
+analyze assign;
+
+-- MusicBrainz release linked to each Discogs release (lowest id if several)
+create temp table mbrel on commit drop as
+select x.discogs_id as release_id, min(x.mb_id) as mb_id
+  from musicbrainz.discogs_xref x
+ where x.mb_entity = 'release' and x.discogs_entity = 'release'
+ group by 1;
+create index on mbrel (release_id);
+analyze mbrel;
+
+-- pressings
+truncate catalog.pressing, catalog.album;
+insert into catalog.pressing
+select a.release_id, a.album_id, a.link, a.confidence, a.reason,
+       (select regexp_replace(string_agg(coalesce(ra.anv, ra.name) || coalesce(' ' || nullif(ra.join_text, ',') || ' ',
+                 case when ra.join_text = ',' then ', ' else '' end), '' order by ra.position), '[\s,]+$', '')
+          from discogs.release_artist ra where ra.release_id = r.id),
+       r.title, r.country,
+       case when r.released ~ '^\d{4}' and left(r.released, 4)::int between 1880 and 2100
+            then left(r.released, 4)::smallint end,
+       r.released,
+       array(select l.name from discogs.release_label l where l.release_id = r.id order by l.position),
+       array(select l.catno from discogs.release_label l where l.release_id = r.id order by l.position),
+       array(select distinct d from discogs.release_format f, unnest(f.descriptions) d where f.release_id = r.id),
+       (select string_agg(f.text, '; ' order by f.position) from discogs.release_format f
+         where f.release_id = r.id and f.text is not null),
+       array(select distinct c.name from discogs.release_company c
+              where c.release_id = r.id and c.entity_type_name = 'Pressed By'),
+       exists (select 1 from discogs.release_identifier i where i.release_id = r.id and i.type = 'Barcode'),
+       (select count(*) from discogs.release_identifier i where i.release_id = r.id and i.type = 'Matrix / Runout'),
+       (select mr.gid from mbrel m join musicbrainz.release mr on mr.id = m.mb_id where m.release_id = r.id)
+  from assign a join discogs.release r on r.id = a.release_id;
+analyze catalog.pressing;
+
+-- albums: master-based
+insert into catalog.album (id, kind, discogs_master_id, title, artist, artist_ids, year, genres, styles,
+                           main_release_id, vinyl_versions, search_text)
+select 'm' || m.id, 'discogs_master', m.id, m.title, ma.artist, coalesce(ma.ids, '{}'), m.year, m.genres, m.styles,
+       m.main_release_id, p.n, lower(coalesce(ma.artist, '') || ' ' || m.title)
+  from discogs.master m
+  join (select album_id, count(*) n from catalog.pressing where album_id like 'm%' group by 1) p on p.album_id = 'm' || m.id
+  left join lateral (
+       select regexp_replace(string_agg(coalesce(a.anv, a.name) || coalesce(' ' || nullif(a.join_text, ',') || ' ',
+                case when a.join_text = ',' then ', ' else '' end), '' order by a.position), '[\s,]+$', '') as artist,
+              array_agg(a.artist_id order by a.position) filter (where a.artist_id is not null) as ids
+         from discogs.master_artist a where a.master_id = m.id) ma on true;
+
+-- albums: our groups and single releases (title/artist/genres from the lowest release id)
+insert into catalog.album (id, kind, title, artist, artist_ids, year, genres, styles, main_release_id,
+                           vinyl_versions, search_text)
+select g.album_id, case when g.album_id like 'g%' then 'grouped' else 'single' end,
+       p.title, p.artist,
+       array(select ra.artist_id from discogs.release_artist ra where ra.release_id = g.first_id and ra.artist_id is not null order by ra.position),
+       g.year, r.genres, r.styles, g.first_id, g.n, lower(coalesce(p.artist, '') || ' ' || p.title)
+  from (select album_id, min(release_id) as first_id, min(year) as year, count(*) as n
+          from catalog.pressing where album_id not like 'm%' group by 1) g
+  join catalog.pressing p on p.release_id = g.first_id
+  join discogs.release r on r.id = g.first_id;
+
+-- MusicBrainz release group: MusicBrainz's own master link, then Wikidata, then a member release
+update catalog.album a set mb_release_group = rg.gid, mb_release_group_source = 'musicbrainz'
+  from (select distinct on (x.discogs_id) x.discogs_id, rg.gid
+          from musicbrainz.discogs_xref x join musicbrainz.release_group rg on rg.id = x.mb_id
+         where x.mb_entity = 'release_group' and x.discogs_entity = 'master'
+         order by x.discogs_id, rg.id) rg
+ where a.discogs_master_id = rg.discogs_id;
+
+update catalog.album a set mb_release_group = w.mbid::uuid, mb_release_group_source = 'wikidata'
+  from (select distinct on (d.id) d.id::bigint as master_id, m.id as mbid
+          from wikidata.xref d join wikidata.xref m on m.qid = d.qid and m.id_type = 'mb_release_group'
+         where d.id_type = 'discogs_master' and d.id ~ '^\d+$'
+           and m.id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         order by d.id, m.id) w
+ where a.discogs_master_id = w.master_id and a.mb_release_group is null;
+
+update catalog.album a set mb_release_group = s.gid, mb_release_group_source = 'member_release'
+  from (select distinct on (p.album_id) p.album_id, rg.gid
+          from catalog.pressing p
+          join musicbrainz.release mr on mr.gid = p.mb_release
+          join musicbrainz.release_group rg on rg.id = mr.release_group
+         where p.mb_release is not null
+         group by p.album_id, rg.gid
+         order by p.album_id, count(*) desc) s
+ where a.id = s.album_id and a.mb_release_group is null;
+
+-- Wikidata item, genres and Wikipedia link for master albums
+update catalog.album a set wikidata_qid = w.qid, enwiki_url = w.enwiki_url, wikidata_genres = w.genres
+  from (select distinct on (c.value) c.value::bigint as master_id, i.qid, i.enwiki_url,
+               array(select g.value_label from wikidata.claim g
+                      where g.qid = i.qid and g.property = 'P136' and g.value_label is not null order by 1) as genres
+          from wikidata.claim c join wikidata.item i on i.qid = c.qid
+         where c.property = 'P1954' and c.value ~ '^\d+$'
+         order by c.value, i.enwiki_url is null, i.qid) w
+ where a.discogs_master_id = w.master_id;
+
+-- Cover for the album card: a front image from the main release if it has one,
+-- else from the member pressing with the most images
+update catalog.album a set cover_mb_release = c.gid, cover_image_id = c.image_id
+  from (select distinct on (p.album_id) p.album_id, mr.gid, ca.id as image_id
+          from catalog.pressing p
+          join catalog.album al on al.id = p.album_id
+          join musicbrainz.release mr on mr.gid = p.mb_release
+          join cover_art_archive.cover_art ca on ca.release = mr.id
+          join cover_art_archive.cover_art_type t on t.id = ca.id and t.type_id = 1
+         where p.mb_release is not null
+         order by p.album_id, (p.release_id = al.main_release_id) desc,
+                  (select count(*) from cover_art_archive.cover_art c2 where c2.release = mr.id) desc,
+                  ca.ordering) c
+ where a.id = c.album_id;
+
+analyze catalog.album;

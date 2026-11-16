@@ -144,3 +144,29 @@ def similar(image: bytes, k: int = 10) -> list[tuple]:
                 order by similarity desc""",
             (str(vec), str(vec), k),
         ).fetchall()
+
+
+def similar_albums(image: bytes, k: int = 10, pool: int = 200) -> list[dict]:
+    """Albums whose covers look like the photo.
+
+    Takes the `pool` nearest cover embeddings, maps each to its album through the
+    Discogs link and catalog.pressing, and keeps each album's best score. Covers
+    are shared across most pressings, so a photo identifies the album, not the pressing.
+    """
+    vec = str(embed_images([image])[0])
+    with db.connect() as conn:
+        rows = conn.execute(
+            """with near as (
+                   select e.mb_release_id, 1 - (e.embedding <=> %(v)s::vector) as similarity
+                     from cover.embedding e order by e.embedding <=> %(v)s::vector limit %(pool)s)
+               select p.album_id, max(n.similarity) as similarity, count(distinct p.release_id) as matched_pressings
+                 from near n
+                 join musicbrainz.discogs_xref x on x.mb_entity = 'release' and x.discogs_entity = 'release'
+                                                and x.mb_id = n.mb_release_id
+                 join catalog.pressing p on p.release_id = x.discogs_id
+                group by p.album_id
+                order by similarity desc
+                limit %(k)s""",
+            {"v": vec, "pool": pool, "k": k},
+        ).fetchall()
+    return [{"album_id": a, "similarity": float(s), "matched_pressings": n} for a, s, n in rows]
