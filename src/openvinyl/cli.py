@@ -24,7 +24,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
         rows = conn.execute(
             """select table_schema || '.' || table_name
                  from information_schema.tables
-                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'cover', 'wikidata', 'catalog', 'ops') and table_type = 'BASE TABLE'
+                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'cover', 'wikidata', 'catalog', 'derived', 'contrib', 'ops') and table_type = 'BASE TABLE'
                 order by 1"""
         ).fetchall()
         for (name,) in rows:
@@ -66,10 +66,24 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_build_catalog(_args: argparse.Namespace) -> int:
+def cmd_build_catalog(args: argparse.Namespace) -> int:
     from openvinyl import catalog
 
     catalog.build(log=lambda m: print(m, flush=True))
+    if not args.skip_derive:
+        from openvinyl import derive
+
+        derive.build(log=lambda m: print(m, flush=True))
+    return 0
+
+
+def cmd_derive(args: argparse.Namespace) -> int:
+    from openvinyl import derive
+
+    if args.report:
+        derive.report()
+    else:
+        derive.build(log=lambda m: print(m, flush=True))
     return 0
 
 
@@ -89,7 +103,12 @@ def main(argv: list[str] | None = None) -> int:
     mb.add_argument("--export", required=True, help="export folder name, e.g. 20261114-002230")
     mb.set_defaults(func=cmd_ingest_mb)
     sub.add_parser("ingest-wikidata", help="pull Wikidata items with a Discogs ID (replaces wikidata.*)").set_defaults(func=cmd_ingest_wikidata)
-    sub.add_parser("build-catalog", help="rebuild catalog.album and catalog.pressing from loaded sources").set_defaults(func=cmd_build_catalog)
+    bc = sub.add_parser("build-catalog", help="rebuild catalog.album and catalog.pressing, then derived fields")
+    bc.add_argument("--skip-derive", action="store_true")
+    bc.set_defaults(func=cmd_build_catalog)
+    dv = sub.add_parser("derive", help="rebuild derived fields and record each rule's metrics")
+    dv.add_argument("--report", action="store_true", help="only show the latest run's metrics")
+    dv.set_defaults(func=cmd_derive)
     srv = sub.add_parser("serve", help="run the HTTP API (docs at /docs)")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)

@@ -8,6 +8,10 @@ The API serves data; narrowing a pressing down step by step is an application co
     GET  /v1/albums/{id}/pressings    its pressings, filterable, with facet counts
     GET  /v1/pressings/{id}           one pressing (Discogs release id), all sources merged
     GET  /v1/search                   exact codes (barcode, catno, runout) -> pressings
+    GET  /v1/derived/rules            how derived fields are made, and how well each rule tests
+    POST /v1/contributions            submit a missing or corrected value (stored for review)
+    GET  /v1/contributions/{id}       one submission and its automatic checks
+    GET  /v1/contributions            the review queue
     GET  /v1/health                   what's loaded
 
 Run: `uv run openvinyl serve`, then open http://127.0.0.1:8000/docs
@@ -26,6 +30,8 @@ from typing import Any
 import psycopg
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
 
 from openvinyl import db
 
@@ -362,6 +368,11 @@ def pressing(release_id: int) -> dict[str, Any]:
                 where ca.release = any(%s) order by ca.release, ca.ordering""", ([m["id"] for m in mb],)).fetchall()
         wd = conn.execute("""select i.qid from wikidata.claim c join wikidata.item i on i.qid = c.qid
                               where c.property = 'P2206' and c.value = %s""", (str(release_id),)).fetchall()
+        derived = conn.execute("""select field, value, rule_id, round(confidence::numeric, 3)::float as confidence, detail
+                                    from derived.pressing_value where release_id = %s order by field""",
+                               (release_id,)).fetchall()
+        pending = conn.execute("""select field, count(*) as n from contrib.submission
+                                   where release_id = %s and status = 'pending' group by field""", (release_id,)).fetchall()
 
     barcodes = [i["value"] for i in idents if i["type"] == "Barcode"]
     conflicts = [{"field": "barcode", "discogs": barcodes, "musicbrainz": m["barcode"], "mb_release": str(m["gid"])}
@@ -398,11 +409,16 @@ def pressing(release_id: int) -> dict[str, Any]:
         "images": image_list,
         "links": {"discogs": f"https://www.discogs.com/release/{release_id}",
                   "musicbrainz": [f"https://musicbrainz.org/release/{m['gid']}" for m in mb]},
+        # Filled from other fields by a tested rule; only for fields the sources leave empty.
+        "derived": [{"field": d["field"], "value": d["value"], "rule": d["rule_id"], "confidence": d["confidence"],
+                     **({"detail": d["detail"]} if d["detail"] else {})} for d in derived],
+        "pending_submissions": {r["field"]: r["n"] for r in pending},
         "conflicts": conflicts,
         "provenance": {
             "discogs": {"dump": str(raw["dump_date"]), "data_quality": raw["data_quality"], "license": "CC0"},
             "musicbrainz": {"linked": len(mb), "license": "CC0"} if mb else None,
             "images": "links to the Cover Art Archive; images are not CC0 and are not stored",
+            "derived": "rules and their measured precision: GET /v1/derived/rules",
         },
         "notes": raw["notes"],
     }
@@ -429,6 +445,168 @@ def _flags(formats: list[dict], notes: str | None) -> dict:
             flags["run_size"] = {"copies": n, "evidence": notes[max(0, m.start() - 30): m.end() + 30].strip(),
                                  "source": "discogs notes, parsed"}
     return flags
+
+
+# --------------------------------------------------------------------------- derived + contributions
+
+@app.get("/v1/derived/rules")
+def derived_rules() -> dict[str, Any]:
+    """Each rule with its metrics from the latest derive run."""
+    with _conn() as conn:
+        rows = conn.execute(
+            """select r.id, r.field, r.method, r.description, rr.values_added, rr.tested_on,
+                      rr.precision, rr.holdout_precision, rr.note, i.finished_at as built_at
+                 from derived.rule r
+                 left join lateral (select * from derived.rule_run x where x.rule_id = r.id order by run_id desc limit 1) rr on true
+                 left join ops.ingest_run i on i.id = rr.run_id
+                order by r.field, r.id""").fetchall()
+    return {"rules": rows}
+
+
+# Fields a submission may set, by target. Values are free text, checked where we know how.
+CONTRIB_FIELDS = {
+    "pressing": {"barcode", "catno", "label", "country", "year", "runout_a", "runout_b", "runout_c", "runout_d",
+                 "speed", "plant", "color", "notes", "album_id"},
+    "album": {"title", "artist", "year"},
+    "new_pressing": {"pressing"},  # value: JSON object with the fields above
+}
+SPEEDS = {"33", "33 ⅓", "33 1/3", "45", "78", "16"}
+
+
+class Contribution(BaseModel):
+    target_kind: str = Field(..., examples=["pressing"])
+    release_id: int | None = Field(None, examples=[383812])
+    album_id: str | None = None
+    field: str = Field(..., examples=["runout_b"])
+    value: str = Field(..., min_length=1, max_length=2000, examples=["07863-680451 B SNA"])
+    submitter: str = Field(..., min_length=3, max_length=100, description="opaque id from your app")
+    client: str | None = Field(None, max_length=100)
+    evidence: dict[str, Any] = Field(default_factory=dict,
+                                     description="facts extracted from a photo, never the photo itself")
+
+
+def _gtin_ok(digits: str) -> bool:
+    """UPC-A / EAN-8 / EAN-13 / GTIN-14 check digit."""
+    if len(digits) not in (8, 12, 13, 14):
+        return False
+    body, check = digits[:-1], int(digits[-1])
+    total = sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(body)))
+    return (10 - total % 10) % 10 == check
+
+
+def _contrib_checks(conn: psycopg.Connection, c: Contribution) -> dict[str, Any]:
+    """Automatic checks stored with the submission for the reviewer. They never reject on their own,
+    except when the target doesn't exist or the value can't be what the field says."""
+    checks: dict[str, Any] = {}
+    if c.field == "barcode":
+        digits = re.sub(r"\D", "", c.value)
+        checks["barcode_check_digit_ok"] = _gtin_ok(digits)
+        if (decoded := c.evidence.get("barcode_decoded")) is not None:
+            checks["photo_barcode_matches"] = re.sub(r"\D", "", str(decoded)).lstrip("0") == digits.lstrip("0")
+        variants = barcode_variants(c.value)
+        others = conn.execute("""select distinct release_id from discogs.release_identifier
+                                  where type = 'Barcode' and value_normalized = any(%s) limit 20""", (variants,)).fetchall()
+        ids = [o["release_id"] for o in others]
+        checks["already_on_this_pressing"] = c.release_id in ids
+        checks["on_other_pressings"] = [i for i in ids if i != c.release_id][:10]
+    elif c.field == "catno":
+        rows = conn.execute("select catno from discogs.release_label where release_id = %s", (c.release_id,)).fetchall()
+        known = [r["catno"] for r in rows if r["catno"]]
+        checks["already_on_this_pressing"] = any(norm_code(k) == norm_code(c.value) for k in known)
+        checks["source_values"] = known
+    elif c.field.startswith("runout_"):
+        rows = conn.execute("""select value from discogs.release_identifier
+                                where release_id = %s and type = 'Matrix / Runout'""", (c.release_id,)).fetchall()
+        known = [r["value"] for r in rows]
+        mine = norm_code(c.value)
+        checks["already_on_this_pressing"] = any(norm_code(k) == mine for k in known)
+        checks["source_values"] = known
+        if len(mine) >= 6:
+            hits = conn.execute("""select count(distinct release_id) as n from discogs.release_identifier
+                                    where type = 'Matrix / Runout' and value_normalized = %s""", (mine,)).fetchone()
+            checks["same_runout_on_n_pressings"] = hits["n"]
+    elif c.field == "year":
+        if not re.fullmatch(r"\d{4}", c.value) or not 1890 <= int(c.value) <= 2100:
+            raise HTTPException(422, "year must be a four-digit year")
+    elif c.field == "speed":
+        checks["known_speed"] = c.value.replace(" RPM", "").strip() in SPEEDS
+    elif c.field == "album_id":
+        if not conn.execute("select 1 from catalog.album where id = %s", (c.value,)).fetchone():
+            raise HTTPException(422, f"no album {c.value}")
+    if c.target_kind == "pressing":
+        d = conn.execute("select value, rule_id, confidence from derived.pressing_value where release_id = %s and field = %s",
+                         (c.release_id, {"plant": "plant", "speed": "speed"}.get(c.field, "-"))).fetchone()
+        if d:
+            checks["derived_value"] = {"value": d["value"], "rule": d["rule_id"], "agrees": d["value"].lower() == c.value.lower()}
+    return checks
+
+
+@app.post("/v1/contributions", status_code=201)
+def contribute(c: Contribution) -> dict[str, Any]:
+    """Submit a missing or corrected value. It is stored for review and does not change the catalog."""
+    if c.target_kind not in CONTRIB_FIELDS:
+        raise HTTPException(422, f"target_kind must be one of {sorted(CONTRIB_FIELDS)}")
+    if c.field not in CONTRIB_FIELDS[c.target_kind]:
+        raise HTTPException(422, f"field for {c.target_kind} must be one of {sorted(CONTRIB_FIELDS[c.target_kind])}")
+    if any(k in c.evidence for k in ("image", "photo", "image_base64", "data")):
+        raise HTTPException(422, "send facts from the photo (e.g. barcode_decoded), not the photo")
+    with _conn() as conn:
+        if c.target_kind == "pressing":
+            if not c.release_id or not conn.execute("select 1 from catalog.pressing where release_id = %s", (c.release_id,)).fetchone():
+                raise HTTPException(404, f"no vinyl pressing {c.release_id}")
+        elif not c.album_id or not conn.execute("select 1 from catalog.album where id = %s", (c.album_id,)).fetchone():
+            raise HTTPException(404, f"no album {c.album_id}")
+        dup = conn.execute(
+            """select id from contrib.submission where submitter = %s and target_kind = %s
+                  and release_id is not distinct from %s and album_id is not distinct from %s
+                  and field = %s and value = %s and status = 'pending'""",
+            (c.submitter, c.target_kind, c.release_id, c.album_id, c.field, c.value)).fetchone()
+        if dup:
+            return _submission(conn, dup["id"]) | {"duplicate": True}
+        checks = _contrib_checks(conn, c)
+        sid = conn.execute(
+            """insert into contrib.submission (submitter, client, target_kind, release_id, album_id, field, value, evidence, checks)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+            (c.submitter, c.client, c.target_kind, c.release_id, c.album_id, c.field, c.value,
+             Jsonb(c.evidence), Jsonb(checks))).fetchone()["id"]
+        conn.commit()
+        return _submission(conn, sid)
+
+
+def _submission(conn: psycopg.Connection, sid: int) -> dict[str, Any]:
+    row = conn.execute(
+        """select s.*, (select count(distinct o.submitter) from contrib.submission o
+                         where o.target_kind = s.target_kind and o.release_id is not distinct from s.release_id
+                           and o.album_id is not distinct from s.album_id and o.field = s.field and o.value = s.value
+                           and o.status in ('pending', 'accepted')) as agreeing_submitters
+             from contrib.submission s where s.id = %s""", (sid,)).fetchone()
+    if not row:
+        raise HTTPException(404, f"no submission {sid}")
+    return row
+
+
+@app.get("/v1/contributions/{sid}")
+def contribution(sid: int) -> dict[str, Any]:
+    with _conn() as conn:
+        return _submission(conn, sid)
+
+
+@app.get("/v1/contributions")
+def review_queue(status: str = "pending", release_id: int | None = None,
+                 limit: int = Query(50, le=500)) -> dict[str, Any]:
+    """Submissions to review, most corroborated first. (Open for now; reviewers get auth later.)"""
+    with _conn() as conn:
+        rows = conn.execute(
+            """select * from (
+                 select s.*, (select count(distinct o.submitter) from contrib.submission o
+                               where o.target_kind = s.target_kind and o.release_id is not distinct from s.release_id
+                                 and o.album_id is not distinct from s.album_id and o.field = s.field
+                                 and o.value = s.value and o.status in ('pending', 'accepted')) as agreeing_submitters
+                   from contrib.submission s
+                  where s.status = %s and (%s::bigint is null or s.release_id = %s)) q
+                order by agreeing_submitters desc, created_at
+                limit %s""", (status, release_id, release_id, limit)).fetchall()
+    return {"status": status, "count": len(rows), "submissions": rows}
 
 
 @app.get("/v1/health")

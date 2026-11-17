@@ -85,3 +85,34 @@ rank 1 after two ranking fixes (ignore "the", add whole-string similarity).
 - Agreement between sources beyond barcodes (year, country, tracklist: Discogs vs MusicBrainz).
 - Quality of the 67k "probable master" and 44k "grouped" links, which needs a hand-checked sample.
 - Runouts shorter than 4 characters ("SST", "JAN") are rejected by search. They're plant marks, not identifiers.
+
+## Derived fields (added 2026-11-17)
+
+`openvinyl derive` (also run at the end of `build-catalog`) fills fields the sources leave empty.
+It writes `derived.pressing_value` and never overwrites source data. Each value names its rule
+and confidence. Each build writes the rule metrics to `derived.rule_run`; compare runs with
+`openvinyl derive --report` or `GET /v1/derived/rules`.
+
+| Rule | Values added | How it's tested | Precision |
+|---|---|---|---|
+| `speed.lp_33`: "LP" → 33⅓ | 3.72M | Discogs' own definition of LP | n/a* |
+| `speed.7in_45`: 7" single → 45 | 341k | 7" singles that state one speed | 95.2% |
+| `year.album_earliest`: not earlier than the album's first dated pressing | 614k | leave-one-out on 4.5M dated pressings | 96.3% |
+| `year.barcode_1974`: barcode → 1974 or later | 15k | 1.04M dated pressings with a barcode | 99.8% |
+| `mastering.runout_mark` | 102k | 10% holdout | 96.7% |
+| `plant.runout_mark` | 80k | 10% holdout | 96.6% |
+
+\* Speeds that are stated are biased. People mostly record the speed when it's unusual, and 75% of
+12" LPs with a stated speed say 45 RPM. Learning speed from labeled rows would get the 3.7M
+unlabeled LPs wrong, so `speed.lp_33` rests on the definition and isn't measured.
+
+Runout marks are mined from the data. A word in a runout counts as a mark if it appears on at least 100
+pressings with a known company, spread across at least 10 labels, and names the same company at least
+90% of the time. That gives 578 marks (MPO, STERLING, MASTERDISK, SNA, ORLAKE, PCMJR …).
+`derived.runout_mark` also takes `manual` rows, which survive rebuilds. `derived.runout_mark_block`
+rejects mined marks. Candidates to check: ASIDE, BSIDE, TEN, SEVEN, EIGHT. They are words that sit
+next to a real mark, not marks themselves.
+
+Caveat: the holdout precision is measured on pressings that already have a credit. Pressings without
+one may differ (smaller labels, bootlegs), so the real accuracy on new values is probably a bit lower.
+Contributions are how we'll find out.
