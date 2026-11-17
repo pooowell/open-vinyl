@@ -55,7 +55,9 @@ def barcode_variants(raw: str) -> list[str]:
 
 
 def norm_code(raw: str) -> str:
-    return re.sub(r"[^0-9A-Za-z]", "", raw).upper()
+    # Must match discogs.norm_code in SQL, which keeps any Unicode letter or digit ([:alnum:]),
+    # e.g. the "φ" in Decca runouts or Japanese text. ASCII-only here missed those etchings.
+    return re.sub(r"[\W_]", "", raw).upper()
 
 
 def _caa(gid: Any, image_id: Any, size: int | None = None) -> str | None:
@@ -88,11 +90,16 @@ def albums(q: str = Query(..., min_length=2, description="artist and/or title, a
     with _conn() as conn:
         conn.execute("set pg_trgm.word_similarity_threshold = 0.5")
         rows = conn.execute(
-            # Text match first, plus a small boost for albums with many vinyl versions, so the
-            # well-known album beats a one-off bootleg with a slightly closer title.
+            # The index finds candidates; ranking then ignores "the" (so "jay-z blueprint" fits
+            # "jay-z the blueprint"), adds whole-string similarity (so "gorillaz gorillaz" prefers
+            # the self-titled album over "gorillaz demon days"), plus a small boost for albums with
+            # many vinyl versions so the well-known album beats a one-off bootleg.
             f"""select {ALBUM_COLS}, word_similarity(%(q)s, a.search_text) as score,
-                      word_similarity(%(q)s, a.search_text) + 0.05 * ln(1 + a.vinyl_versions) as rank
-                  from catalog.album a
+                      word_similarity(n.q, n.t) + 0.3 * similarity(n.q, n.t)
+                        + 0.05 * ln(1 + a.vinyl_versions) as rank
+                  from catalog.album a,
+                       lateral (select regexp_replace(%(q)s, '\\mthe\\M\\s*', '', 'g') as q,
+                                       regexp_replace(a.search_text, '\\mthe\\M\\s*', '', 'g') as t) n
                  where %(q)s <%% a.search_text
                  order by rank desc
                  limit %(limit)s""", {"q": q.lower(), "limit": limit}).fetchall()
