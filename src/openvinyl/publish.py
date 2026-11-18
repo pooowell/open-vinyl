@@ -19,17 +19,22 @@ while a table loads, so refreshes should run in a quiet window; see docs/design.
 
 from __future__ import annotations
 
+import os
+import subprocess
 import time
 from typing import Callable
+from urllib.parse import parse_qs, unquote, urlparse
 
 import psycopg
 
 from openvinyl import db
 
-# MusicBrainz releases the API can reach: linked to a Discogs *vinyl* pressing, or used for cover matching.
+# MusicBrainz releases the API can reach: linked to a Discogs *vinyl* pressing.
 MB_IDS = """(select x.mb_id from musicbrainz.discogs_xref x join catalog.pressing p on p.release_id = x.discogs_id
-              where x.mb_entity = 'release' and x.discogs_entity = 'release'
-             union select mb_release_id from cover.embedding)"""
+              where x.mb_entity = 'release' and x.discogs_entity = 'release')"""
+# Company roles shown on a pressing (api.py, GET /v1/pressings/{id}).
+COMPANY_ROLES = ("'Pressed By','Mastered At','Lacquer Cut At','Manufactured By','Plated By','Made By',"
+                 "'Printed By','Distributed By'")
 
 # (table, select clause override or None for all non-generated columns, where clause or None)
 TABLES: list[tuple[str, str | None, str | None]] = [
@@ -39,7 +44,7 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("discogs.release_label", None, None),
     ("discogs.release_format", None, None),
     ("discogs.release_identifier", None, None),
-    ("discogs.release_company", None, None),
+    ("discogs.release_company", None, f"entity_type_name in ({COMPANY_ROLES})"),
     ("discogs.release_track", None, None),
     ("discogs.release_credit", None, "role ilike '%lacquer cut%' or role ilike '%mastered by%'"),
     ("musicbrainz.release_status", None, None),
@@ -63,10 +68,90 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("derived.pressing_value", None, None),
     ("wikidata.item", None, None),
     ("wikidata.claim", None, None),
-    ("cover.embedding", None, None),
+    # cover.embedding is left out while /v1/identify is off on the hosted API; add it back to enable it.
 ]
 
-CHUNK = 1 << 20
+def _pg_env(url: str) -> dict[str, str]:
+    """Connection settings as PG* environment variables, so passwords never appear in process arguments."""
+    u = urlparse(url)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+    env.update({"PGHOST": u.hostname or "localhost", "PGPORT": str(u.port or 5432),
+                "PGDATABASE": (u.path or "/").lstrip("/") or "postgres"})
+    if u.username:
+        env["PGUSER"] = unquote(u.username)
+    if u.password:
+        env["PGPASSWORD"] = unquote(u.password)
+    for k, v in parse_qs(u.query).items():
+        if k == "sslmode":
+            env["PGSSLMODE"] = v[0]
+    return env
+
+
+CHUNK_ROWS = 100_000
+RETRIES = 6
+
+
+def _chunk_key(conn: psycopg.Connection, table: str) -> str:
+    """First primary-key column, else the first column."""
+    row = conn.execute(
+        """select a.attname from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+            where i.indrelid = %s::regclass and i.indisprimary""", (table,)).fetchone()
+    return row[0] if row else conn.execute(
+        "select attname from pg_attribute where attrelid = %s::regclass and attnum = 1", (table,)).fetchone()[0]
+
+
+def _copy_in_chunks(target_url: str, table: str, select: str, col_list: str, where: str | None,
+                    log: Callable[[str], None]) -> int:
+    """Copy a table in key ranges of ~CHUNK_ROWS rows, each its own transaction, retrying failed ranges.
+
+    A long single COPY over the internet failed with corrupted bytes ("bad record mac" under TLS). A
+    failed range rolls back on the target, so retrying it is safe and the rest of the table keeps going.
+    """
+    with db.connect() as local:
+        key = _chunk_key(local, table)
+        filt = f"where {where}" if where else ""
+        bounds = [r[0] for r in local.execute(
+            f"""select k from (select "{key}" as k, row_number() over (order by "{key}") as rn
+                                 from {table} {filt}) s where rn % {CHUNK_ROWS} = 1""").fetchall()]
+    if not bounds:
+        return 0
+    total = 0
+    for i, lo in enumerate(bounds):
+        hi = bounds[i + 1] if i + 1 < len(bounds) else None
+        rng = f'"{key}" >= {_lit(lo)}' + (f' and "{key}" < {_lit(hi)}' if hi is not None else "")
+        query = f"select {select} from {table} where {rng}" + (f" and ({where})" if where else "")
+        for attempt in range(1, RETRIES + 1):
+            try:
+                total += _pipe(target_url, f"copy ({query}) to stdout", f"copy {table} ({col_list}) from stdin")
+                break
+            except RuntimeError as e:
+                if attempt == RETRIES:
+                    raise
+                log(f"publish: {table} chunk {i + 1}/{len(bounds)} failed ({str(e)[:80]}); retry {attempt}")
+                time.sleep(2 * attempt)
+        if (i + 1) % 10 == 0 or i + 1 == len(bounds):
+            log(f"publish:   {table} {i + 1}/{len(bounds)} chunks, {total:,} rows")
+    return total
+
+
+def _lit(v: object) -> str:
+    """SQL literal for a chunk boundary (ints and text keys)."""
+    if isinstance(v, int):
+        return str(v)
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def _pipe(target_url: str, copy_out: str, copy_in: str) -> int:
+    """psql COPY out of the local database piped into psql COPY into the target. Returns rows copied."""
+    src = subprocess.Popen(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", copy_out],
+                           env=_pg_env(db.database_url()), stdout=subprocess.PIPE)
+    dst = subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", copy_in],
+                         env=_pg_env(target_url), stdin=src.stdout, capture_output=True, text=True)
+    src.stdout.close()
+    if src.wait() != 0 or dst.returncode != 0:
+        raise RuntimeError(f"copy failed: {dst.stderr.strip()[:500]}")
+    out = dst.stdout.strip()  # "COPY 12345"
+    return int(out.split()[-1]) if out.startswith("COPY") else -1
 
 
 def _columns(conn: psycopg.Connection, table: str) -> list[str]:
@@ -111,36 +196,33 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
         target.execute(f"truncate {names} cascade")
         target.commit()
 
+        target.close()  # tables can take an hour each; use fresh connections instead of one idle one
+
         for table, select, where in tables:
             t0 = time.monotonic()
             schema, name = table.split(".")
-            cols = _columns(target, table)
-            index_defs = target.execute(
-                """select i.indexname, i.indexdef from pg_indexes i
-                     join pg_class c on c.relname = i.indexname and c.relnamespace = i.schemaname::regnamespace
-                     join pg_index x on x.indexrelid = c.oid
-                    where i.schemaname = %s and i.tablename = %s and not x.indisprimary and not x.indisunique""",
-                (schema, name)).fetchall()
-            for idx, _ in index_defs:
-                target.execute(f'drop index "{schema}"."{idx}"')
-            target.commit()
+            with psycopg.connect(target_url) as t:
+                cols = _columns(t, table)
+                index_defs = t.execute(
+                    """select i.indexname, i.indexdef from pg_indexes i
+                         join pg_class c on c.relname = i.indexname and c.relnamespace = i.schemaname::regnamespace
+                         join pg_index x on x.indexrelid = c.oid
+                        where i.schemaname = %s and i.tablename = %s and not x.indisprimary and not x.indisunique""",
+                    (schema, name)).fetchall()
+                for idx, _ in index_defs:
+                    t.execute(f'drop index "{schema}"."{idx}"')
+                t.commit()
 
             col_list = ", ".join(f'"{c}"' for c in cols)
-            query = f"select {select or col_list} from {table}" + (f" where {where}" if where else "")
-            rows = 0
-            with local.cursor() as src, target.cursor() as dst:
-                with src.copy(f"copy ({query}) to stdout") as out, dst.copy(f"copy {table} ({col_list}) from stdin") as into:
-                    for chunk in out:
-                        # Copy the bytes: the chunk is a view into a buffer psycopg reuses, and over a
-                        # slow link the write can still be queued when it's overwritten (seen as 0x00s).
-                        into.write(bytes(chunk))
-                rows = dst.rowcount
-            target.commit()
-            for _, ddl in index_defs:
-                target.execute(ddl)
-            target.execute(f"analyze {table}")
-            target.commit()
+            rows = _copy_in_chunks(target_url, table, select or col_list, col_list, where, log)
+
+            with psycopg.connect(target_url) as t:
+                for _, ddl in index_defs:
+                    t.execute(ddl)
+                t.execute(f"analyze {table}")
+                t.commit()
             log(f"publish: {table:<34} {rows:>12,} rows  {len(index_defs)} indexes  {time.monotonic() - t0:7.1f}s")
 
-        size = target.execute("select pg_size_pretty(pg_database_size(current_database()))").fetchone()[0]
+    with psycopg.connect(target_url) as t:
+        size = t.execute("select pg_size_pretty(pg_database_size(current_database()))").fetchone()[0]
     log(f"publish: done in {(time.monotonic() - started) / 60:.1f} min; target database is {size}")

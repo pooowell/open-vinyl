@@ -24,6 +24,7 @@ Rules from the MusicBrainz overlap review:
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
@@ -45,6 +46,18 @@ app = FastAPI(title="Open Vinyl API", version="0.2.0",
 # ---------------------------------------------------------------- keys and rate limits
 
 limiter = RateLimiter()
+
+# Cover photo matching needs PyTorch + CLIP (the `embed` extra) and the cover.embedding table.
+# The hosted API leaves it off for now; self-hosters get it when the extra is installed.
+def _identify_available() -> bool:
+    flag = os.environ.get("OPENVINYL_IDENTIFY", "auto").lower()
+    if flag in ("0", "off", "false", "no"):
+        return False
+    import importlib.util
+    return importlib.util.find_spec("open_clip") is not None
+
+
+IDENTIFY_ENABLED = _identify_available()
 OPEN_PATHS = {"/v1/health"}
 
 
@@ -321,6 +334,9 @@ def _pressing_row(r: dict) -> dict:
 async def identify(photo: UploadFile = File(..., description="photo of the front cover"),
                    k: int = Query(5, le=25)) -> dict[str, Any]:
     """Cover photo -> album candidates. Picking the pressing comes after, via /v1/albums/{id}/pressings."""
+    if not IDENTIFY_ENABLED:
+        raise HTTPException(503, "Photo identification isn't available on this server yet. Look the record up by "
+                                 "barcode (GET /v1/albums?barcode=) or by artist and title (GET /v1/albums?q=).")
     from openvinyl import covers  # needs the optional `embed` extra
 
     hits = covers.similar_albums(await photo.read(), k)

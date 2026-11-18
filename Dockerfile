@@ -8,11 +8,10 @@ WORKDIR /app
 # Dependencies first so code changes don't reinstall them.
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
-# Cover photo matching: CPU-only PyTorch (the default wheels bundle CUDA, ~2 GB more), then CLIP.
-RUN uv pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision \
- && uv pip install "open-clip-torch>=4.2.2" "pillow>=13.0.0"
-# Bake the CLIP weights into the image so the first /v1/identify doesn't download ~600 MB.
-RUN python -c "import open_clip; open_clip.create_model_and_transforms('ViT-B-32', pretrained='laion2b_s34b_b79k')"
+# Cover photo matching (/v1/identify) is off on the hosted API for now: it needs PyTorch + CLIP
+# (~2 GB image, ~1 GB RAM) and only ~1% of albums have an indexed cover. To turn it on, install the
+# extra here (CPU wheels: --index-url https://download.pytorch.org/whl/cpu torch torchvision, then
+# open-clip-torch pillow) and publish cover.embedding.
 
 COPY src ./src
 COPY db ./db
