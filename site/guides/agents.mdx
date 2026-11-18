@@ -50,13 +50,11 @@ curl https://api.openvinyl.dev/mcp \
 
 The server also sends instructions on how to identify a record (barcode first, then narrow with facets), so agents follow the same flow as [Identify a record](/guides/identify-a-record).
 
-## Try it
+## Getting started
 
-Ask your agent:
+Once the server is connected, the agent introduces what it can do the first time you use it: identify a record from a barcode, artist and title, catalog number or runout, narrow it to the exact pressing, and show the tracklist. Then it asks what record you have.
 
-> What's the album with barcode 0 93624 95217 6, and which pressings share that barcode?
-
-> I have a US Harvest copy of Dark Side of the Moon from 1973. What question would narrow down which pressing it is?
+In Claude Code you can also run the `start` prompt any time: `/mcp__open-vinyl__start`.
 
 <Note>
 The MCP server is stateless and returns JSON, so it works behind any proxy and with clients that don't keep sessions. Errors (an unknown album, a malformed barcode) come back as tool errors with the API's message.

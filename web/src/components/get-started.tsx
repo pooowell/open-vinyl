@@ -30,8 +30,7 @@ export function GetStarted() {
                   then="then: ov barcode 093624952176" />
       ) : (
         <div className="grid gap-8">
-          <OneLiner label="add to claude code" command="claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp"
-                    then='then ask: "what album is barcode 093624952176?"' />
+          <OneLiner label="add to claude code" command="claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp" />
           <OneLiner label="any other mcp client" command="https://api.openvinyl.dev/mcp"
                     then="streamable http, no key needed" />
         </div>

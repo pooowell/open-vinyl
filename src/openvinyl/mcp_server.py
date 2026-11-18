@@ -21,6 +21,11 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 INSTRUCTIONS = """Open Vinyl is an open catalog of 8.1M vinyl pressings grouped into 3.9M albums.
 
+When the user first works with these tools, or asks what you can do with them, open with a short
+introduction (three or four lines, no tool calls yet): you can identify any vinyl record from its
+barcode, artist and title, catalog number or the runout etched near the label; narrow an album down to
+the exact pressing they own; and pull up its tracklist and details. Then ask what record they have.
+
 How to identify a record:
 1. If there's a barcode (on the back cover), call lookup_barcode. It is the most reliable input.
 2. Otherwise call search_albums with the artist and title.
@@ -86,6 +91,13 @@ def build(api: Any) -> MCPServer:
         """Everything about one pressing (a Discogs release id): labels, formats, barcodes, runouts,
         manufacturing, tracklist, derived values with their rules, and provenance."""
         return call(api.pressing, release_id=release_id)
+
+    @server.prompt(name="start", title="What can Open Vinyl do?",
+                   description="Have the assistant introduce what it can do with Open Vinyl.")
+    def start() -> str:
+        return ("Briefly introduce what you can do with the Open Vinyl tools: identify a vinyl record from its "
+                "barcode, artist and title, catalog number or runout etching; narrow an album to the exact pressing; "
+                "and show its tracklist and details. Keep it to three or four lines, then ask what record I have.")
 
     return server
 
