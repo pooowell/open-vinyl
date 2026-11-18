@@ -1,101 +1,147 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
 
 type Album = { id: string; artist: string | null; title: string; year: number | null; vinyl_versions: number; cover: string | null };
 type Pressing = { id: number; country: string | null; year: number | null; label: { name: string; catno: string | null }[]; format: string[] };
 
-const EXAMPLES = [
-  { key: "search", label: "search", build: "rows of records" },
-  { key: "barcode", label: "barcode", build: "which pressing is it?" },
-  { key: "pressing", label: "pressing", build: "a record page" },
+const STEPS = [
+  { key: "search", title: "search", line: "find any album by artist or title.", build: "rows of records" },
+  { key: "barcode", title: "scan a barcode", line: "one barcode in. the album out, with every pressing it could be.", build: "which pressing is it?" },
+  { key: "pressing", title: "open a pressing", line: "everything about one copy: where, when, and the tracklist.", build: "a record page" },
 ] as const;
-type Key = (typeof EXAMPLES)[number]["key"];
+type Key = (typeof STEPS)[number]["key"];
+type Step = (typeof STEPS)[number];
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://api.openvinyl.dev";
 
 type Live = { body: unknown; status: number; ms: number; retryAfter: string | null };
 
-/** Live API requests next to what an app can render from the response. */
+/**
+ * Scroll showcase: steps scroll on the left, a pinned panel on the right shows the active step's live
+ * response and what it renders into. Each step calls the live API the first time it comes into view.
+ */
 export function Examples() {
-  const [active, setActive] = useState<Key>("search");
+  const [active, setActive] = useState(0);
   const [live, setLive] = useState<Partial<Record<Key, Live>>>({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ex = data[active];
-  const meta = EXAMPLES.find((e) => e.key === active)!;
-  const current = live[active];
-  const body = (current?.body ?? null) as Record<string, unknown> | null;
+  const [loading, setLoading] = useState<Key | null>(null);
+  const [error, setError] = useState<Partial<Record<Key, string>>>({});
+  const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const requested = useRef<Set<Key>>(new Set());
 
-  async function request() {
-    setLoading(true);
-    setError(null);
+  const request = useCallback(async (key: Key) => {
+    requested.current.add(key);
+    setLoading(key);
+    setError((e) => ({ ...e, [key]: undefined }));
     const started = performance.now();
     try {
-      const res = await fetch(API + ex.request.replace(/^GET /, ""));
+      const res = await fetch(API + data[key].request.replace(/^GET /, ""));
       const json = await res.json();
-      setLive((l) => ({ ...l, [active]: { body: json, status: res.status, ms: Math.round(performance.now() - started),
-                                          retryAfter: res.headers.get("Retry-After") } }));
+      setLive((l) => ({ ...l, [key]: { body: json, status: res.status, ms: Math.round(performance.now() - started),
+                                       retryAfter: res.headers.get("Retry-After") } }));
     } catch {
-      setError("couldn't reach the api. try again in a moment.");
+      setError((e) => ({ ...e, [key]: "couldn't reach the api. try again in a moment." }));
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
-  }
+  }, []);
+
+  // The step nearest the middle of the screen is active.
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
+        }
+      },
+      { rootMargin: "-45% 0px -45% 0px" },
+    );
+    stepRefs.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
+  // Live request the first time a step becomes active.
+  useEffect(() => {
+    const key = STEPS[active].key;
+    if (!requested.current.has(key)) void request(key);
+  }, [active, request]);
 
   return (
-    <div className="grid gap-4">
-      <div role="tablist" aria-label="Example" className="flex gap-1">
-        {EXAMPLES.map((e) => (
-          <button
-            key={e.key}
-            role="tab"
-            aria-selected={e.key === active}
-            onClick={() => { setActive(e.key); setError(null); }}
-            className={`rounded-md px-3 py-1.5 font-mono text-sm transition ${
-              e.key === active ? "bg-ink text-bg" : "text-muted hover:text-ink"
-            }`}
+    <div className="grid gap-6 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] md:gap-12">
+      <div>
+        {STEPS.map((step, i) => (
+          <div
+            key={step.key}
+            ref={(el) => { stepRefs.current[i] = el; }}
+            data-index={i}
+            className="flex flex-col justify-center gap-4 py-10 md:min-h-[75vh]"
           >
-            {e.label}
-          </button>
+            <span className="font-mono text-xs text-faint">0{i + 1} / 0{STEPS.length}</span>
+            <h3 className={`font-pixel text-3xl transition-colors duration-300 sm:text-4xl ${i === active ? "text-ink" : "text-faint"}`}>
+              {step.title}
+            </h3>
+            <p className="max-w-sm text-base text-muted">{step.line}</p>
+            <RequestLine step={step} live={live[step.key]} loading={loading === step.key}
+                         error={error[step.key]} onRequest={() => request(step.key)} />
+            <div className="md:hidden">
+              <Panel step={step} live={live[step.key]} />
+            </div>
+          </div>
         ))}
       </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="card flex min-w-0 flex-col">
-          <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] font-mono text-[13px] text-ink">{ex.request}</code>
-            <button
-              onClick={request}
-              disabled={loading}
-              className="shrink-0 rounded-md border border-line px-3 py-1 font-mono text-xs text-ink transition hover:border-faint"
-            >
-              {loading ? "…" : "request"}
-            </button>
-          </div>
-          {(error || current) && (
-            <div className="border-b border-line px-4 py-1.5 font-mono text-[11px] text-faint">
-              {error ? <span className="text-warn">{error}</span>
-                : current!.status === 429 ? <span className="text-warn">rate limit reached. try again in {current!.retryAfter ?? "a few"}s.</span>
-                : <span><span className={current!.status < 300 ? "text-good" : "text-warn"}>{current!.status}</span> · {current!.ms} ms</span>}
-            </div>
-          )}
-          <pre className="max-h-[420px] min-h-[220px] flex-1 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-4 font-mono text-[12px] leading-relaxed text-muted">
-            {body ? JSON.stringify(body, null, 2) : <span className="text-faint">press request to call the live api.</span>}
-          </pre>
-        </div>
-        <div className="card min-w-0">
-          <div className="border-b border-line px-4 py-3 font-mono text-[13px] text-muted">
-            → <span className="text-ink">{meta.build}</span>
-          </div>
-          <div className="p-4">
-            {body && current?.status !== 429 ? <Rendered kind={active} body={body} />
-              : <p className="font-mono text-[13px] text-faint">the response renders here.</p>}
+      <div className="hidden md:block">
+        <div className="sticky top-0 flex h-screen items-center">
+          <div key={STEPS[active].key} className="w-full motion-safe:animate-[fadein_300ms_ease-out]">
+            <Panel step={STEPS[active]} live={live[STEPS[active].key]} />
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function RequestLine({ step, live, loading, error, onRequest }: {
+  step: Step; live?: Live; loading: boolean; error?: string; onRequest: () => void;
+}) {
+  return (
+    <div className="card grid">
+      <div className="flex items-center gap-3 px-4 py-2.5">
+        <code className="min-w-0 flex-1 [overflow-wrap:anywhere] font-mono text-[13px] text-ink">{data[step.key].request}</code>
+        <button onClick={onRequest} disabled={loading}
+                className="shrink-0 rounded-md border border-line px-3 py-1 font-mono text-xs text-ink transition hover:border-faint">
+          {loading ? "…" : "request"}
+        </button>
+      </div>
+      {(error || live) && (
+        <div className="border-t border-line px-4 py-1.5 font-mono text-[11px] text-faint">
+          {error ? <span className="text-warn">{error}</span>
+            : live!.status === 429 ? <span className="text-warn">rate limit reached. try again in {live!.retryAfter ?? "a few"}s.</span>
+            : <span><span className={live!.status < 300 ? "text-good" : "text-warn"}>{live!.status}</span> · {live!.ms} ms</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Panel({ step, live }: { step: Step; live?: Live }) {
+  const body = (live?.body ?? null) as Record<string, unknown> | null;
+  const usable = body && live?.status !== 429;
+  return (
+    <div className="card overflow-hidden">
+      <div className="border-b border-line px-4 py-3 font-mono text-[13px] text-muted">
+        → <span className="text-ink">{step.build}</span>
+      </div>
+      <div className="min-h-[220px] p-4">
+        {usable ? <Rendered kind={step.key} body={body} /> : <p className="font-mono text-[13px] text-faint">loading the live response…</p>}
+      </div>
+      <details className="border-t border-line">
+        <summary className="cursor-pointer px-4 py-2.5 font-mono text-[12px] text-muted hover:text-ink">json</summary>
+        <pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] px-4 pb-4 font-mono text-[12px] leading-relaxed text-muted">
+          {body ? JSON.stringify(body, null, 2) : ""}
+        </pre>
+      </details>
     </div>
   );
 }

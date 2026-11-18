@@ -50,3 +50,5 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @utility eyebrow { @apply font-mono text-[11px] uppercase tracking-[0.18em] text-faint; }
 @utility arrow-link { @apply font-mono text-sm text-ink transition [text-shadow:0_0_14px_rgba(255,255,255,0.35)] hover:[text-shadow:0_0_18px_rgba(255,255,255,0.7)]; }
 @utility card { @apply rounded-lg border border-line bg-surface; }
+
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
