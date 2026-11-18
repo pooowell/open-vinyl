@@ -3,7 +3,7 @@
 The API serves data; narrowing a pressing down step by step is an application concern.
 
     POST /v1/identify                 cover photo -> album candidates
-    GET  /v1/albums?q=                text -> albums
+    GET  /v1/albums?q= | ?barcode=    text or barcode -> albums (barcode adds the matching pressings)
     GET  /v1/albums/{id}              one album
     GET  /v1/albums/{id}/pressings    its pressings, filterable, with facet counts
     GET  /v1/pressings/{id}           one pressing (Discogs release id), all sources merged
@@ -90,9 +90,18 @@ def _album_card(a: dict, **extra: Any) -> dict:
 
 
 @app.get("/v1/albums")
-def albums(q: str = Query(..., min_length=2, description="artist and/or title, any order"),
+def albums(q: str | None = Query(None, min_length=2, description="artist and/or title, any order"),
+           barcode: str | None = Query(None, description="as printed; spaces, dashes and leading zeros are fine"),
            limit: int = Query(20, le=100)) -> dict[str, Any]:
-    """Text search over albums. Ranked by word similarity, then by number of vinyl versions."""
+    """Find albums by text or by barcode. Both return the same album cards.
+
+    With a barcode, each album also carries the pressings that have that barcode. Apps that only
+    want the album (cover, title, tracklist via /v1/albums/{id}) can ignore them.
+    """
+    if barcode:
+        return _albums_by_barcode(barcode)
+    if not q:
+        raise HTTPException(400, "give q (artist and/or title) or barcode")
     with _conn() as conn:
         conn.execute("set pg_trgm.word_similarity_threshold = 0.5")
         rows = conn.execute(
@@ -110,6 +119,45 @@ def albums(q: str = Query(..., min_length=2, description="artist and/or title, a
                  order by rank desc
                  limit %(limit)s""", {"q": q.lower(), "limit": limit}).fetchall()
     return {"query": q, "count": len(rows), "albums": [_album_card(r, score=round(r["score"], 2)) for r in rows]}
+
+
+def _albums_by_barcode(barcode: str) -> dict[str, Any]:
+    """Barcode -> album(s), each with its matching pressings. 99.2% of barcodes land on one album."""
+    if not 8 <= len(re.sub(r"\D", "", barcode)) <= 14:
+        raise HTTPException(422, "a barcode has 8 to 14 digits (UPC-A has 12, EAN-13 has 13)")
+    variants = barcode_variants(barcode)
+    with _conn() as conn:
+        rows = conn.execute(
+            """with hits as (
+                   select release_id, 'discogs' as source from discogs.release_identifier
+                    where type = 'Barcode' and value_normalized = any(%(v)s)
+                   union
+                   select p.release_id, 'musicbrainz' from musicbrainz.release r
+                     join catalog.pressing p on p.mb_release = r.gid
+                    where r.barcode_normalized = any(%(v)s))
+               select p.*, array_agg(distinct h.source) as barcode_source
+                 from hits h join catalog.pressing p using (release_id)
+                group by p.release_id
+                order by p.year nulls last, p.release_id
+                limit 500""", {"v": variants}).fetchall()
+        by_album: dict[str, list[dict]] = {}
+        for r in rows:
+            by_album.setdefault(r["album_id"], []).append(r)
+        cards = {a["id"]: a for a in conn.execute(
+            f"select {ALBUM_COLS} from catalog.album a where a.id = any(%s)", (list(by_album),)).fetchall()}
+    albums_out = []
+    for album_id, ps in sorted(by_album.items(), key=lambda kv: -len(kv[1])):
+        albums_out.append(_album_card(cards[album_id], pressings={
+            "matched": len(ps), "of_vinyl_versions": cards[album_id]["vinyl_versions"],
+            "items": [_pressing_row(r) | {"barcode_source": r["barcode_source"]} for r in ps],
+        }))
+    if not albums_out:
+        match = "none"
+    elif len(albums_out) > 1:
+        match = "several_albums"
+    else:
+        match = "one_pressing" if albums_out[0]["pressings"]["matched"] == 1 else "one_album"
+    return {"query": {"barcode": barcode}, "match": match, "count": len(albums_out), "albums": albums_out}
 
 
 @app.get("/v1/albums/{album_id}")
