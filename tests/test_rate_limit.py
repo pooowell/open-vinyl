@@ -102,13 +102,17 @@ def test_client_ip_ignores_spoofed_forwarded_for():
 
     from openvinyl.api import client_ip
 
-    def req(xff):
-        headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+    def req(xff=None, real=None):
+        headers = []
+        if xff:
+            headers.append((b"x-forwarded-for", xff.encode()))
+        if real:
+            headers.append((b"x-real-ip", real.encode()))
         return Request({"type": "http", "headers": headers, "client": ("10.0.0.9", 1234)})
 
-    assert client_ip(req("6.6.6.6, 203.0.113.7")) == "203.0.113.7"   # caller-supplied entry ignored
-    assert client_ip(req("203.0.113.7")) == "203.0.113.7"
-    assert client_ip(req(None)) == "10.0.0.9"
+    assert client_ip(req(xff="6.6.6.6", real="203.0.113.7")) == "203.0.113.7"   # edge-set header wins
+    assert client_ip(req(xff="6.6.6.6, 203.0.113.7")) == "203.0.113.7"
+    assert client_ip(req()) == "10.0.0.9"
 
 
 def test_anonymous_has_a_daily_ceiling():

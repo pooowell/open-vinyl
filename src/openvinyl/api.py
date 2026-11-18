@@ -70,8 +70,12 @@ def _api_key(request: Request) -> str | None:
 
 
 def client_ip(request: Request) -> str:
-    """The caller's IP. Behind Railway's proxy that's the LAST X-Forwarded-For entry (the proxy appends
-    the address it saw); earlier entries come from the client and can be faked, so they're ignored."""
+    """The caller's IP. Railway's edge sets X-Real-IP on every public request and overwrites any value
+    the caller sent, so it's the one to trust (Railway staff guidance, 2026). X-Forwarded-For is only a
+    fallback: callers can put anything in its leading entries."""
+    real = request.headers.get("x-real-ip")
+    if real:
+        return real.strip()
     xff = request.headers.get("x-forwarded-for")
     if xff:
         return xff.split(",")[-1].strip()
@@ -751,7 +755,7 @@ def me(request: Request) -> dict[str, Any]:
     if caller is None or caller.key_id is None:
         return {"authenticated": False, "plan": "anonymous",
                 "limits": {"per_minute": caller.per_minute if caller else None, "per_day": caller.per_day if caller else None},
-                "note": "No API key sent. Get one at https://openvinyl.dev"}
+                "note": "No key needed. Anonymous requests are limited per IP address."}
     with _conn() as conn:
         k = conn.execute("""select k.name, k.prefix, k.created_at, d.plan,
                                    coalesce(u.requests, 0) as requests_today, coalesce(u.limited, 0) as limited_today
