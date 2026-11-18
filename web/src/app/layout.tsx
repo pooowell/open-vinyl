@@ -5,6 +5,7 @@ import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
 import { LogoMark } from "@/components/logo";
 import "./globals.css";
+import { VinylBackground } from "@/components/vinyl-background";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://openvinyl.dev"),
@@ -31,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} ${GeistPixelSquare.variable} h-full antialiased`}>
       <body className="relative isolate flex min-h-full flex-col">
-        <div className="vinyl-bg" aria-hidden="true" />
+        <VinylBackground />
         <header className="border-b border-line bg-bg/70 backdrop-blur">
           <nav className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-4 sm:px-8 font-mono text-sm">
             <Link href="/" className="flex flex-1 items-center gap-2 text-ink">

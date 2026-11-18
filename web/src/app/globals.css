@@ -60,18 +60,22 @@ button:disabled { opacity: 0.5; cursor: wait; }
 /* Background: a huge, faint record turning under a lamp. Grooves are static rings; the sheen
    (a conic gradient) rotates. Masked to fade out at the edges. Off with reduced motion. */
 .vinyl-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.vinyl-bg::before, .vinyl-bg::after {
-  content: ""; position: absolute; left: 50%; top: 38%; width: 160vmax; height: 160vmax;
-  translate: -50% -50%; border-radius: 9999px;
-  mask-image: radial-gradient(circle, #000 18%, transparent 62%);
+/* The record: big, centered behind the hero, fading out toward the edges of the screen. */
+.vinyl-disc {
+  position: absolute; left: 50%; top: 42%; width: min(150vmin, 1400px); aspect-ratio: 1;
+  translate: -50% -50%; border-radius: 9999px; opacity: 0.85;
+  mask-image: radial-gradient(circle, #000 45%, transparent 72%);
 }
-.vinyl-bg::before {
-  background: repeating-radial-gradient(circle, rgba(255,255,255,0.045) 0 1px, transparent 1px 7px);
+.vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; }
+.vinyl-grooves {
+  position: absolute; inset: 0; border-radius: 9999px;
+  background: repeating-radial-gradient(circle, rgba(255,255,255,0.07) 0 1px, transparent 1px 5px);
+  mask-image: radial-gradient(circle, transparent 20%, #000 20.5%, #000 49%, transparent 49.5%);
 }
-.vinyl-bg::after {
-  background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.07) 30deg, transparent 70deg,
-                             transparent 180deg, rgba(255,255,255,0.05) 210deg, transparent 250deg);
-  animation: spin 24s linear infinite;
+/* Light from above: stays fixed while the disc turns. */
+.vinyl-sheen {
+  position: absolute; inset: 0; border-radius: 9999px; mix-blend-mode: screen;
+  background: conic-gradient(from 20deg, transparent 0deg, rgba(255,255,255,0.10) 25deg, transparent 60deg,
+                             transparent 180deg, rgba(255,255,255,0.07) 205deg, transparent 240deg);
+  mask-image: radial-gradient(circle, transparent 20%, #000 21%, #000 49%, transparent 50%);
 }
-@keyframes spin { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .vinyl-bg::after { animation: none; } }
