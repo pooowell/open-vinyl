@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
-/* openvinyl.dev: the cope.capital look. Pure black, white as the only accent, thin borders,
-   Geist Pixel for the wordmark, lowercase copy. Dark only, by design. */
+/* openvinyl.dev: near-black with soft monochrome glows and grain, white as the only accent,
+   hairline panels, pill buttons, big tight sans headlines. Dark only, by design. */
 :root {
-  --bg: #000000;
-  --surface: #0a0a0a;
-  --sunken: #111111;
+  --bg: #050506;
+  --surface: #0b0b0d;
+  --sunken: #131316;
   --ink: #ededed;
   --muted: #a3a3a3;
   --faint: #737373;
-  --line: #1f1f1f;
+  --line: #1d1d21;
   --accent: #ededed;
   --accent-ink: #000000;
   --good: #7ed69c;
@@ -35,7 +35,6 @@
   --color-code-ink: var(--code-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-pixel: var(--font-geist-pixel-square);
 }
 
 /* Scale the whole page with very wide screens: everything is sized in rem, so the root size drives it.
@@ -54,25 +53,37 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-geist-s
 :focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
 button:disabled { opacity: 0.5; cursor: wait; }
 
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 font-mono text-sm transition; }
-@utility btn-primary { @apply btn bg-accent text-accent-ink hover:bg-white; }
-@utility btn-ghost { @apply btn border border-line bg-surface text-ink hover:border-faint; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition; }
+@utility btn-primary { @apply btn bg-white text-black shadow-[0_0_28px_rgba(255,255,255,0.18)] hover:shadow-[0_0_36px_rgba(255,255,255,0.32)]; }
+@utility btn-ghost { @apply btn border border-white/10 bg-white/[0.04] text-ink hover:bg-white/[0.09]; }
+@utility pill { @apply inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-muted; }
+@utility panel { @apply rounded-2xl border border-white/[0.08] bg-[#09090b]/80 backdrop-blur-sm; }
+@utility headline { @apply font-medium leading-[1.02] tracking-[-0.04em] text-ink; }
+@utility fade-text { @apply bg-gradient-to-b from-white via-neutral-300 to-neutral-600 bg-clip-text text-transparent; }
 @utility input { @apply w-full rounded-md border border-line bg-surface px-3 py-2.5 font-mono text-sm text-ink placeholder:text-faint focus:border-faint focus:outline-none; }
-@utility eyebrow { @apply font-mono text-[0.6875rem] uppercase tracking-[0.18em] text-faint; }
+@utility eyebrow { @apply font-mono text-[0.6875rem] uppercase tracking-[0.22em] text-faint; }
 @utility arrow-link { @apply font-mono text-sm text-ink transition [text-shadow:0_0_14px_rgba(255,255,255,0.35)] hover:[text-shadow:0_0_18px_rgba(255,255,255,0.7)]; }
-@utility card { @apply rounded-lg border border-line bg-surface; }
+@utility card { @apply rounded-xl border border-white/10 bg-black/40; }
 
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* Background: a huge, faint record turning under a lamp. Grooves are static rings; the sheen
-   (a conic gradient) rotates. Masked to fade out at the edges. Off with reduced motion. */
-.vinyl-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-/* Records scattered over the background (drawn in vinyl-background.tsx); the layer is dimmed. */
-.vinyl-bg { opacity: 0.4; }
-/* A 1600×1000 board scaled to cover the screen, so the packed layout keeps its spacing. */
+/* Page atmosphere: soft monochrome glows and a fine grain, fixed behind everything. */
+.backdrop { position: fixed; inset: 0; z-index: -20; pointer-events: none;
+  background:
+    radial-gradient(48rem 32rem at 12% -6%, rgba(255,255,255,0.045), transparent 70%),
+    radial-gradient(40rem 36rem at 92% 30%, rgba(200,205,220,0.03), transparent 70%),
+    radial-gradient(44rem 30rem at 30% 105%, rgba(255,255,255,0.025), transparent 70%); }
+.backdrop::after { content: ""; position: absolute; inset: 0; opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* Spinning records behind the hero only (drawn in vinyl-background.tsx), fading out at the edges. */
+.vinyl-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0.38;
+  container-type: size;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 42%, #000 35%, transparent 80%); }
+/* A 1600×1000 board scaled to cover the hero, so the packed layout keeps its spacing. */
 .vinyl-board {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-  width: max(100vw, 160vh); aspect-ratio: 1600 / 1000;
+  width: max(100cqw, 160cqh); aspect-ratio: 1600 / 1000;
 }
 .vinyl-disc {
   position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px;

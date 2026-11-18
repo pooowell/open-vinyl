@@ -31,37 +31,40 @@ export function Stats() {
   const [hover, setHover] = useState<number | null>(null);
 
   return (
-    <div ref={ref} className="mx-auto grid w-full max-w-5xl gap-14">
-      <div className="grid grid-cols-2 gap-y-10 md:grid-cols-4">
+    <div ref={ref} className="panel grid overflow-hidden">
+      <div className="grid grid-cols-2 md:grid-cols-4">
         {TOTALS.map((t, i) => (
-          <motion.div key={t.label} className="grid justify-items-center gap-2 text-center"
+          <motion.div key={t.label}
+                      className="grid gap-2 border-white/[0.08] p-6 sm:p-8 [&:nth-child(n+3)]:border-t md:[&:nth-child(n+3)]:border-t-0 [&:not(:first-child)]:border-l max-md:[&:nth-child(3)]:border-l-0"
                       initial={{ opacity: 0, y: 24 }} animate={seen ? { opacity: 1, y: 0 } : {}}
                       transition={{ duration: 0.6, ease: EASE, delay: i * 0.08 }}>
-            <span className="font-pixel text-5xl text-ink sm:text-6xl">
+            <span className="headline text-4xl sm:text-6xl">
               <CountUp to={t.value} decimals={t.decimals} start={seen} />{t.suffix}
             </span>
-            <span className="font-mono text-sm text-muted">{t.label}</span>
+            <span className="text-sm text-muted">{t.label}</span>
           </motion.div>
         ))}
       </div>
 
-      <div className="grid gap-4">
-        <div className="flex items-baseline justify-between gap-4 font-mono text-sm">
-          <span className="text-muted">pressings by decade</span>
-          <span className="text-ink tabular-nums">
+      <div className="grid gap-4 border-t border-white/[0.08] p-6 sm:p-8">
+        <div className="flex items-baseline justify-between gap-4 text-sm">
+          <span className="text-muted">Pressings by decade</span>
+          <span className="font-mono text-ink tabular-nums">
             {hover === null ? "" : `${DECADES[hover].name} · ${DECADES[hover].value.toLocaleString("en-US")}`}
           </span>
         </div>
-        <div className="flex h-48 items-end gap-2 sm:h-64 sm:gap-4" onMouseLeave={() => setHover(null)}>
+        <div className="flex h-44 items-end gap-2 sm:h-60 sm:gap-4" onMouseLeave={() => setHover(null)}>
           {DECADES.map((d, i) => (
             <div key={d.label} className="flex h-full flex-1 flex-col justify-end gap-2" onMouseEnter={() => setHover(i)}>
+              <div className="relative flex-1">
               <motion.div
-                className="w-full origin-bottom rounded-t-sm bg-ink"
+                className="absolute inset-x-0 bottom-0 origin-bottom rounded-t-md bg-gradient-to-t from-white/20 to-white"
                 style={{ height: `${(d.value / MAX) * 100}%` }}
                 initial={{ scaleY: 0, opacity: 0.2 }}
-                animate={seen ? { scaleY: 1, opacity: hover === null ? 0.55 : hover === i ? 0.9 : 0.25 } : {}}
+                animate={seen ? { scaleY: 1, opacity: hover === null ? 0.6 : hover === i ? 0.95 : 0.25 } : {}}
                 transition={{ scaleY: { duration: 0.9, ease: EASE, delay: 0.3 + i * 0.07 }, opacity: { duration: 0.2 } }}
               />
+              </div>
               <span className="text-center font-mono text-xs text-faint">{d.label}</span>
             </div>
           ))}

@@ -12,7 +12,7 @@ export default function Terms() {
   return (
     <article className="mx-auto grid max-w-2xl gap-10 px-4 py-16 text-[0.9375rem] leading-relaxed text-muted">
       <header className="grid gap-2">
-        <h1 className="font-pixel text-4xl text-ink">terms</h1>
+        <h1 className="headline text-5xl">Terms</h1>
         <p className="font-mono text-xs text-faint">last updated {UPDATED}</p>
       </header>
 

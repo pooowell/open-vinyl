@@ -9,9 +9,9 @@ type Album = { id: string; artist: string | null; title: string; year: number | 
 type Pressing = { id: number; country: string | null; year: number | null; label: { name: string; catno: string | null }[]; format: string[] };
 
 const STEPS = [
-  { key: "search", title: "search", line: "find any album by artist or title.", build: "rows of records" },
-  { key: "barcode", title: "scan a barcode", line: "one barcode in. the album out, with every pressing it could be.", build: "which pressing is it?" },
-  { key: "pressing", title: "open a pressing", line: "everything about one copy: where, when, and the tracklist.", build: "a record page" },
+  { key: "search", title: "Search", line: "Find any album by artist or title.", build: "rows of records" },
+  { key: "barcode", title: "Scan a barcode", line: "One barcode in. The album out, with every pressing it could be.", build: "which pressing is it?" },
+  { key: "pressing", title: "Open a pressing", line: "Everything about one copy: where, when, and the tracklist.", build: "a record page" },
 ] as const;
 type Key = (typeof STEPS)[number]["key"];
 type Step = (typeof STEPS)[number];
@@ -67,7 +67,7 @@ export function Examples() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="grid">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
         {STEPS.map((step, i) => {
           const result = live[step.key];
           const shown = !!result && result.status !== 429;
@@ -75,16 +75,16 @@ export function Examples() {
             <motion.div
               key={step.key}
               data-snap
-              className={`mx-auto grid min-h-[100svh] w-full max-w-5xl content-center items-center gap-10 py-16 ${
+              className={`panel mx-auto grid min-h-[24rem] w-full grid-cols-[minmax(0,1fr)] content-center items-center gap-10 p-6 sm:p-10 ${
                 shown ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16" : "justify-items-center"}`}
               initial={{ opacity: 0, y: 48, scale: 0.98 }}
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={{ amount: 0.55 }}
               transition={{ duration: 0.6, ease: EASE }}
             >
-              <motion.div layout transition={{ duration: 0.6, ease: EASE }} className="grid w-full max-w-xl gap-4">
+              <motion.div layout transition={{ duration: 0.6, ease: EASE }} className="grid w-full min-w-0 max-w-xl grid-cols-[minmax(0,1fr)] gap-4">
                 <motion.span layout="position" className="font-mono text-sm text-faint">0{i + 1} / 0{STEPS.length}</motion.span>
-                <motion.h3 layout="position" className="font-pixel text-4xl text-ink sm:text-5xl">{step.title}</motion.h3>
+                <motion.h3 layout="position" className="headline text-4xl sm:text-5xl">{step.title}</motion.h3>
                 <motion.p layout="position" className="max-w-md text-lg text-muted">{step.line}</motion.p>
                 <motion.div layout="position">
                   <RequestLine step={step} live={result} loading={loading === step.key}
@@ -120,7 +120,7 @@ function RequestLine({ step, live, loading, error, onRequest }: {
           whileTap={{ scale: 0.96 }}
           animate={fresh ? { boxShadow: ["0 0 0 0 rgba(255,255,255,0.35)", "0 0 0 10px rgba(255,255,255,0)"] } : { boxShadow: "0 0 0 0 rgba(255,255,255,0)" }}
           transition={fresh ? { boxShadow: { duration: 1.8, repeat: Infinity, ease: "easeOut" } } : {}}
-          className={`flex shrink-0 items-center gap-2 rounded-md px-4 py-2 font-mono text-sm transition-colors ${
+          className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 font-mono text-sm transition-colors ${
             live ? "border border-line text-ink hover:border-faint" : "bg-ink text-bg"}`}
         >
           {loading
