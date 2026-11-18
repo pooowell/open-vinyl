@@ -69,13 +69,22 @@ def _api_key(request: Request) -> str | None:
     return request.headers.get("x-api-key") or None
 
 
+def client_ip(request: Request) -> str:
+    """The caller's IP. Behind Railway's proxy that's the LAST X-Forwarded-For entry (the proxy appends
+    the address it saw); earlier entries come from the client and can be faked, so they're ignored."""
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[-1].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     """Every /v1 request: identify the caller, apply the plan's limits, add X-RateLimit-* headers."""
     path = request.url.path
     if not (path.startswith("/v1/") or path == "/mcp" or path.startswith("/mcp/")) or path in OPEN_PATHS:
         return await call_next(request)
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     decision = limiter.check(_api_key(request), ip)
     if not decision.allowed:
         return JSONResponse({"detail": decision.error}, status_code=decision.status, headers=decision.headers)
@@ -91,8 +100,8 @@ def _openapi() -> dict[str, Any]:
     spec = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes)
     spec.setdefault("components", {})["securitySchemes"] = {
         "apiKey": {"type": "http", "scheme": "bearer", "bearerFormat": "ov_live_…",
-                   "description": "Your API key from https://openvinyl.dev, as `Authorization: Bearer <key>`."}}
-    spec["security"] = [{"apiKey": []}]
+                   "description": "Optional. Keys raise the rate limit; without one, requests are limited per IP."}}
+    spec["security"] = [{}, {"apiKey": []}]  # a key is optional: anonymous callers are limited per IP
     for path, ops in spec["paths"].items():
         if path in OPEN_PATHS:
             for op in ops.values():

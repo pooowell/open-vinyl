@@ -7,4 +7,4 @@ curl -fsSL https://openvinyl.dev/ov -o "$dir/ov"
 chmod +x "$dir/ov"
 echo "installed ov to $dir/ov"
 case ":$PATH:" in *":$dir:"*) ;; *) echo "add it to your PATH: export PATH=\"$dir:\$PATH\"";; esac
-echo "next: ov login <your key from https://openvinyl.dev>"
+echo "try: ov barcode 093624952176"

@@ -29,7 +29,7 @@ from openvinyl import db
 KEY_PREFIX = "ov_live_"
 CACHE_SECONDS = 15            # a revoked key stops working within this many seconds
 FLUSH_SECONDS = 5             # how often usage is written to the database
-ANON = {"per_minute": 30, "per_day": None}   # no key, when keys are optional
+ANON = {"per_minute": 30, "per_day": 5000}   # no key: limited per IP; the daily ceiling slows bulk copying
 
 
 def hash_key(key: str) -> str:

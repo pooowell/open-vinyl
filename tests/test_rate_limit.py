@@ -95,3 +95,24 @@ def test_no_daily_cap(monkeypatch):
         t[0] += 60
         d = lim.check("ov_live_any", "ip")
         assert d.allowed and "X-RateLimit-Daily-Limit" not in d.headers
+
+
+def test_client_ip_ignores_spoofed_forwarded_for():
+    from starlette.requests import Request
+
+    from openvinyl.api import client_ip
+
+    def req(xff):
+        headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+        return Request({"type": "http", "headers": headers, "client": ("10.0.0.9", 1234)})
+
+    assert client_ip(req("6.6.6.6, 203.0.113.7")) == "203.0.113.7"   # caller-supplied entry ignored
+    assert client_ip(req("203.0.113.7")) == "203.0.113.7"
+    assert client_ip(req(None)) == "10.0.0.9"
+
+
+def test_anonymous_has_a_daily_ceiling():
+    lim = RateLimiter(require_keys=False)
+    lim._ensure_flusher = lambda: None
+    d = lim.check(None, "198.51.100.1")
+    assert d.allowed and d.headers["X-RateLimit-Daily-Limit"] == "5000"

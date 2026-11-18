@@ -21,8 +21,7 @@ flowchart LR
 Scan the barcode on the back. It's the most reliable input: 99.2% of Discogs vinyl barcodes belong to exactly one album, and 83.4% to exactly one pressing.
 
 ```bash
-curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206" \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206"
 ```
 
 Pass the barcode as printed. Spaces, dashes and leading zeros don't matter, and UPC-12 and EAN-13 forms of the same code match each other.
@@ -43,8 +42,7 @@ Decode the barcode on the device (for example with the browser's `BarcodeDetecto
 ### Artist and title
 
 ```bash
-curl "https://api.openvinyl.dev/v1/albums?q=jay-z%20blueprint" \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/albums?q=jay-z%20blueprint"
 ```
 
 Word order doesn't matter and "the" is ignored. Albums with many vinyl versions rank above one-off releases with similar names.
@@ -60,8 +58,7 @@ Photo identification (`POST /v1/identify`) isn't available on the hosted API yet
 `GET /v1/albums/{id}/pressings` filters the album's pressings and returns `facets`: the count of each remaining value. Ask the user about the facet that splits the list best.
 
 ```bash
-curl "https://api.openvinyl.dev/v1/albums/m10362/pressings?country=US&label=Harvest&year=1973" \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/albums/m10362/pressings?country=US&label=Harvest&year=1973"
 ```
 
 ```json
@@ -85,8 +82,7 @@ curl "https://api.openvinyl.dev/v1/albums/m10362/pressings?country=US&label=Harv
 The runout etching (the text scratched into the vinyl near the label) is the strongest pressing identifier. Any fragment works:
 
 ```bash
-curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2" \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2"
 ```
 
 `/v1/search` also takes `catno`, `barcode`, `label`, `country`, `artist`, `title` and `year`, and scores each candidate by which fields matched. When pressings tie, `note` says what would separate them.

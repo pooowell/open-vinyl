@@ -18,4 +18,6 @@ COPY db ./db
 RUN uv sync --frozen --no-dev
 
 # One process: rate-limit buckets live in memory (see docs/design.md). Railway sets $PORT.
-CMD ["sh", "-c", "uvicorn openvinyl.api:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# No --proxy-headers: it would trust the first X-Forwarded-For entry, which callers control.
+# api.client_ip reads the entry Railway's proxy appends instead.
+CMD ["sh", "-c", "uvicorn openvinyl.api:app --host 0.0.0.0 --port ${PORT:-8000} --no-proxy-headers"]

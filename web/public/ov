@@ -13,7 +13,7 @@ usage() {
   cat <<'EOF'
 ov: look up vinyl records with the Open Vinyl API
 
-  ov login <key>                save your API key (get one at https://openvinyl.dev)
+  ov login <key>                optional: save an API key (only needed for higher limits)
   ov barcode <digits>           album(s) for a barcode, with the pressings that match
   ov search <artist title...>   find albums by text
   ov album <album-id>           one album, e.g. ov album m10362
@@ -24,17 +24,18 @@ ov: look up vinyl records with the Open Vinyl API
   ov agent [claude|json|prompt] connect an agent: add the MCP server to Claude Code,
                                 print MCP JSON config, or print a prompt for any agent
 
-Your key is read from $OPEN_VINYL_KEY, else from ~/.config/openvinyl/key.
+No key needed. If you have one, it's read from $OPEN_VINYL_KEY, else ~/.config/openvinyl/key.
 Output is JSON; add --raw to skip pretty-printing.
 EOF
 }
 
 die() { echo "ov: $*" >&2; exit 1; }
 
+# Optional: the API works without a key (limited per IP). A key, if you have one, raises the limit.
 key() {
   if [ -n "${OPEN_VINYL_KEY:-}" ]; then printf '%s' "$OPEN_VINYL_KEY"; return; fi
-  [ -f "$KEY_FILE" ] || die "no API key. Run: ov login <key>   (get one at https://openvinyl.dev)"
-  cat "$KEY_FILE"
+  [ -f "$KEY_FILE" ] && cat "$KEY_FILE"
+  return 0
 }
 
 RAW=0
@@ -54,8 +55,9 @@ get() {
     [ -n "$val" ] && set -- "$@" --data-urlencode "$name=$val"
   done
   out=$(mktemp)
-  status=$(curl -sS -G -o "$out" -w '%{http_code}' \
-    -H "Authorization: Bearer $(key)" -H "User-Agent: ov-cli/$VERSION" "$@" "$API$path") \
+  k=$(key)
+  [ -n "$k" ] && set -- -H "Authorization: Bearer $k" "$@"
+  status=$(curl -sS -G -o "$out" -w '%{http_code}' -H "User-Agent: ov-cli/$VERSION" "$@" "$API$path") \
     || { rm -f "$out"; die "couldn't reach $API"; }
   if [ "$status" -ge 400 ]; then
     detail=$(sed -n 's/.*"detail":"\([^"]*\)".*/\1/p' "$out")
@@ -67,7 +69,7 @@ get() {
 }
 
 mcp_json() {
-  printf '{\n  "mcpServers": {\n    "open-vinyl": {\n      "type": "http",\n      "url": "%s/mcp",\n      "headers": { "Authorization": "Bearer %s" }\n    }\n  }\n}\n' "$API" "$(key)"
+  printf '{\n  "mcpServers": {\n    "open-vinyl": { "type": "http", "url": "%s/mcp" }\n  }\n}\n' "$API"
 }
 
 # flags: --name value pairs after positional args
@@ -81,7 +83,7 @@ case "$cmd" in
     [ $# -ge 1 ] || die "usage: ov login <key>"
     case "$1" in ov_live_*) ;; *) die "that isn't an Open Vinyl key (they start with ov_live_)";; esac
     mkdir -p "$CONFIG_DIR"; umask 077; printf '%s' "$1" > "$KEY_FILE"; chmod 600 "$KEY_FILE"
-    OPEN_VINYL_KEY="$1" get /v1/me >/dev/null && echo "saved. try: ov barcode 0 93624 95217 6" ;;
+    OPEN_VINYL_KEY="$1" get /v1/me >/dev/null && echo "saved." ;;
   barcode)
     [ $# -ge 1 ] || die "usage: ov barcode <digits>"
     code=$(printf '%s' "$*" | sed 's/--raw//g; s/[^0-9]//g')
@@ -109,15 +111,15 @@ case "$cmd" in
     case "${1:-claude}" in
       claude)
         command -v claude >/dev/null 2>&1 || { echo "Claude Code not found. Run this where it's installed:"; \
-          echo "  claude mcp add --transport http open-vinyl $API/mcp --header \"Authorization: Bearer \$OPEN_VINYL_KEY\""; exit 0; }
-        claude mcp add --scope user --transport http open-vinyl "$API/mcp" --header "Authorization: Bearer $(key)" \
+          echo "  claude mcp add --transport http open-vinyl $API/mcp"; exit 0; }
+        claude mcp add --scope user --transport http open-vinyl "$API/mcp" \
           && echo "added. ask Claude: what album is barcode 093624952176?" ;;
       json) mcp_json ;;
       prompt)
         cat <<EOF
 You can use the Open Vinyl API to identify vinyl records.
-- MCP server: $API/mcp  (header: Authorization: Bearer $(key))
-- REST: $API/v1  (same header). Docs for agents: https://docs.openvinyl.dev/llms.txt
+- MCP server: $API/mcp  (no key needed)
+- REST: $API/v1  (no key needed). Docs for agents: https://docs.openvinyl.dev/llms.txt
 To identify a record: barcode first (GET /v1/albums?barcode=...), else artist and title
 (GET /v1/albums?q=...). Then narrow to the pressing with GET /v1/albums/{id}/pressings,
 using the returned facets to decide what to ask.

@@ -14,8 +14,8 @@ Most people want to know *what record this is*: the album, its artist, its cover
 - Narrowing down to one pressing is a separate step, with filters and facet counts to drive it.
 
 <CardGroup cols={2}>
-  <Card title="Get an API key" icon="key" href="https://openvinyl.dev">
-    Sign up with your email. A free key is created right away.
+  <Card title="CLI" icon="terminal" href="/guides/cli">
+    One line to install, then look records up from your terminal.
   </Card>
   <Card title="Quickstart" icon="rocket" href="/quickstart">
     Load the data, start the API and make your first lookup.
@@ -30,15 +30,14 @@ Most people want to know *what record this is*: the album, its artist, its cover
     Every endpoint, with parameters and responses.
   </Card>
   <Card title="Rate limits" icon="gauge" href="/api-reference/introduction#rate-limits">
-    One per-minute limit per key, and the headers that report it.
+    Per-minute limits that keep it fair, and the headers that report them.
   </Card>
 </CardGroup>
 
 ## A barcode lookup
 
 ```bash
-curl "https://api.openvinyl.dev/v1/albums?barcode=889854626310" \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/albums?barcode=889854626310"
 ```
 
 ```json

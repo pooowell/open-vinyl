@@ -7,10 +7,10 @@ description: "ov: look up vinyl records from your terminal and connect your agen
 
 ```bash
 curl -fsSL https://openvinyl.dev/install.sh | sh   # installs to ~/.local/bin/ov
-ov login ov_live_...                               # saved to ~/.config/openvinyl/key
+ov barcode 093624952176
 ```
 
-`OPEN_VINYL_KEY` in your environment takes precedence over the saved key.
+No key needed. If you've been given one for a higher limit, `ov login <key>` saves it (or set `OPEN_VINYL_KEY`).
 
 ## Commands
 
@@ -22,7 +22,7 @@ ov login ov_live_...                               # saved to ~/.config/openviny
 | `ov pressings m10362 --country US --year 1973 --label Harvest` | An album's pressings, with facets |
 | `ov code --runout "SMAS-1-11163 F2"` | Pressings by catalog number, runout or barcode |
 | `ov pressing 37867968` | Everything about one pressing |
-| `ov me` | Your key and rate limit |
+| `ov me` | Your rate limit |
 | `ov agent claude` | Add the Open Vinyl MCP server to Claude Code |
 | `ov agent json` | Print MCP config for Cursor, Claude Desktop and others |
 | `ov agent prompt` | Print a prompt that gives any agent access |

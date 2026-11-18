@@ -13,33 +13,34 @@ All endpoints are under `/v1`. The MCP server for agents is at `/mcp` ([Connect 
 
 ## Authentication
 
-Send your API key as a bearer token. Get a key at [openvinyl.dev](https://openvinyl.dev); a free key is created when you sign up.
+None needed. Every endpoint, including the MCP server, works without a key or sign-up:
 
 ```bash
-curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac" \
-  -H "Authorization: Bearer ov_live_..."
+curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac"
 ```
 
-`X-API-Key: ov_live_...` works too. Keys go in headers only, never in the URL.
-
-<Warning>
-Keep keys on your server. A key in a web page or a mobile app bundle can be copied and used against your limits. If a key leaks, revoke it in the dashboard; it stops working within 15 seconds.
-</Warning>
-
-`GET /v1/health` doesn't need a key.
+Apps that need a higher limit can be given a key; send it as `Authorization: Bearer ov_live_...`. Keys go in headers only, never in the URL.
 
 ## Rate limits
 
-The API is free. Each key can make **60 requests per minute**, a limit that's only there to stop abuse; there's no daily cap. The limit refills evenly, so short bursts are fine. Every response tells you where you stand:
+The API is free. Limits are only there to keep it fair:
+
+| Caller | Per minute | Per day |
+|---|---|---|
+| No key (per IP address) | 30 | 5,000 |
+| With a key | 60 or more | no cap |
+
+The per-minute limit refills evenly, so short bursts are fine; the daily limit resets at 00:00 UTC. Every response tells you where you stand:
 
 | Header | Meaning |
 |---|---|
 | `X-RateLimit-Limit` | Requests per minute |
 | `X-RateLimit-Remaining` | Requests you can make right now |
 | `X-RateLimit-Reset` | Unix time when you're back to the full limit |
+| `X-RateLimit-Daily-Limit`, `X-RateLimit-Daily-Remaining` | Today, when there's a daily limit |
 | `Retry-After` | On a `429`: seconds to wait before retrying |
 
-`GET /v1/me` returns your key and its limit.
+`GET /v1/me` returns your current limits.
 
 ## Conventions
 
@@ -53,7 +54,7 @@ The API is free. Each key can make **60 requests per minute**, a limit that's on
 | Status | Meaning |
 |---|---|
 | `400` | A required input is missing, e.g. neither `q` nor `barcode` |
-| `401` | No API key, or the key is invalid or revoked |
+| `401` | A key was sent but is invalid or revoked |
 | `404` | The album, pressing or submission doesn't exist |
 | `422` | An input is malformed, e.g. a barcode without 8–14 digits |
 | `429` | Rate limit reached; wait `Retry-After` seconds |

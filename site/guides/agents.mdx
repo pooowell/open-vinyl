@@ -9,14 +9,13 @@ Open Vinyl runs an [MCP](https://modelcontextprotocol.io) server at:
 https://api.openvinyl.dev/mcp
 ```
 
-It uses your normal API key and the same [rate limits](/api-reference/introduction#rate-limits). Each tool returns the same JSON as the matching REST endpoint.
+No key needed; the same [rate limits](/api-reference/introduction#rate-limits) apply. Each tool returns the same JSON as the matching REST endpoint.
 
 ## Install
 
 <CodeGroup>
 ```bash Claude Code
-claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp \
-  --header "Authorization: Bearer $OPEN_VINYL_KEY"
+claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp
 ```
 
 ```json Claude Desktop / Cursor (mcp.json)
@@ -24,8 +23,7 @@ claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp \
   "mcpServers": {
     "open-vinyl": {
       "type": "http",
-      "url": "https://api.openvinyl.dev/mcp",
-      "headers": { "Authorization": "Bearer ov_live_..." }
+      "url": "https://api.openvinyl.dev/mcp"
     }
   }
 }
@@ -33,7 +31,6 @@ claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp \
 
 ```bash Any client (raw JSON-RPC)
 curl https://api.openvinyl.dev/mcp \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY" \
   -H "content-type: application/json" \
   -H "accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'

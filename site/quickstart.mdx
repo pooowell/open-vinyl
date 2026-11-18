@@ -1,41 +1,37 @@
 ---
 title: "Quickstart"
-description: "Get a free API key and look up your first vinyl record."
+description: "Look up your first vinyl record. No sign-up, no key."
 ---
 
-<Steps>
-  <Step title="Get a key">
-    Sign in at [openvinyl.dev](https://openvinyl.dev) with your email. A free key is created right away. Copy it, since it's only shown once.
-  </Step>
-  <Step title="Look up a record">
-    ```bash
-    export OPEN_VINYL_KEY=ov_live_...
-    curl "https://api.openvinyl.dev/v1/albums?barcode=093624952176" \
-      -H "Authorization: Bearer $OPEN_VINYL_KEY"
-    ```
-  </Step>
-  <Step title="Or use the CLI, or your agent">
-    ```bash
-    curl -fsSL https://openvinyl.dev/install.sh | sh
-    ov login $OPEN_VINYL_KEY
-    ov barcode 093624952176
-    ```
-    To give an agent access, see [Connect an agent](/guides/agents).
-  </Step>
-</Steps>
+<CodeGroup>
+```bash curl
+curl "https://api.openvinyl.dev/v1/albums?barcode=093624952176"
+```
+
+```bash CLI
+curl -fsSL https://openvinyl.dev/install.sh | sh
+ov barcode 093624952176
+```
+
+```bash Claude Code (MCP)
+claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp
+```
+</CodeGroup>
 
 ## More lookups
 
 <CodeGroup>
 ```bash Artist and title
-curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac" -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac"
 ```
 
 ```bash Runout etching
-curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2" -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2"
 ```
 
 ```bash Your rate limit
-curl "https://api.openvinyl.dev/v1/me" -H "Authorization: Bearer $OPEN_VINYL_KEY"
+curl "https://api.openvinyl.dev/v1/me"
 ```
 </CodeGroup>
+
+Next: [Identify a record](/guides/identify-a-record) walks through barcode → album → exact pressing.

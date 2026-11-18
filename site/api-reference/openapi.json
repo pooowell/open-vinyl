@@ -984,11 +984,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "ov_live_…",
-        "description": "Your API key from https://openvinyl.dev, as `Authorization: Bearer <key>`."
+        "description": "Optional. Keys raise the rate limit; without one, requests are limited per IP."
       }
     }
   },
   "security": [
+    {},
     {
       "apiKey": []
     }

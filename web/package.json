@@ -11,10 +11,8 @@
   "dependencies": {
     "geist": "^1.9.2",
     "next": "16.4.6",
-    "postgres": "^3.4.7",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "server-only": "^0.0.1"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
