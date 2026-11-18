@@ -8,8 +8,22 @@ import { logout } from "./actions";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "open vinyl: the vinyl catalog api", template: "%s · open vinyl" },
-  description: "8.1 million vinyl pressings from open data. One API for apps and agents: REST and MCP.",
+  metadataBase: new URL("https://openvinyl.dev"),
+  title: { default: "Open Vinyl: Free Vinyl Record API and Barcode Lookup", template: "%s · Open Vinyl" },
+  description:
+    "Free vinyl record API. Look up any vinyl record by barcode, catalog number, runout or artist across 8.1 million pressings. REST, MCP server for AI agents, and a CLI.",
+  keywords: ["vinyl record api", "vinyl barcode lookup", "record collection api", "discogs data", "music catalog api",
+             "vinyl pressings", "mcp server"],
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "https://openvinyl.dev",
+    siteName: "Open Vinyl",
+    title: "Open Vinyl: Free Vinyl Record API",
+    description: "Look up any vinyl record by barcode, catalog number or artist. REST, MCP and CLI.",
+  },
+  twitter: { card: "summary", title: "Open Vinyl: Free Vinyl Record API",
+             description: "Look up any vinyl record by barcode, catalog number or artist." },
 };
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
@@ -32,7 +46,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <div className="flex flex-1 items-center gap-5 font-mono text-[13px] text-muted">
               <a href={DOCS} className="hover:text-ink">docs</a>
               <Link href="/#agents" className="hover:text-ink">mcp</Link>
-              <Link href="/#pricing" className="hidden hover:text-ink sm:inline">pricing</Link>
             </div>
             {dev ? (
               <div className="flex items-center gap-4 font-mono text-[13px]">

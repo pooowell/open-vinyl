@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { newKey, type FormState } from "../actions";
+import { ConnectAgent } from "@/components/connect-agent";
 
 export function NewKeyForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(newKey, undefined);
@@ -27,6 +28,10 @@ export function ShownOnce({ apiKey, title }: { apiKey: string; title: string }) 
         <CopyButton text={apiKey} />
       </div>
       <p className="text-xs text-muted">Copy it now. It won&apos;t be shown again.</p>
+      <div className="mt-2 grid gap-2">
+        <span className="eyebrow">connect your agent with this key</span>
+        <ConnectAgent apiKey={apiKey} />
+      </div>
     </div>
   );
 }
