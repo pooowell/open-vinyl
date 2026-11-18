@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
@@ -21,17 +21,16 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "https://api.openvinyl.dev";
 type Live = { body: unknown; status: number; ms: number; retryAfter: string | null };
 
 /**
- * Scroll showcase: a pinned frame where each step (its request on the left, the rendered live response on
- * the right) cross-fades into the next as you scroll. Built on Motion's useScroll + AnimatePresence.
+ * Three steps, each a row: the request on the left, the rendered live response on the right. Rows fade in
+ * as they scroll into view and out as they leave (Motion whileInView), and request live data once in view.
  */
 export function Examples() {
-  const [active, setActive] = useState(0);
   const [live, setLive] = useState<Partial<Record<Key, Live>>>({});
   const [loading, setLoading] = useState<Key | null>(null);
   const [error, setError] = useState<Partial<Record<Key, string>>>({});
   const [scrolled, setScrolled] = useState(false);
+  const [inView, setInView] = useState<Set<Key>>(new Set());
   const requested = useRef<Set<Key>>(new Set());
-  const sectionRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
 
   const request = useCallback(async (key: Key) => {
@@ -51,13 +50,7 @@ export function Examples() {
     }
   }, []);
 
-  // Scroll through the tall section picks the step; the frame inside stays pinned.
-  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ["start start", "end end"] });
-  useMotionValueEvent(scrollYProgress, "change", (p) => {
-    setActive(Math.min(STEPS.length - 1, Math.max(0, Math.floor(p * STEPS.length))));
-  });
-
-  // Nothing loads when the page opens; after the visitor scrolls, steps request once.
+  // Nothing loads when the page opens; after the visitor scrolls, a step requests once when it's in view.
   useEffect(() => {
     const onScroll = () => { if (window.scrollY > 40) setScrolled(true); };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -65,78 +58,37 @@ export function Examples() {
   }, []);
   useEffect(() => {
     if (!scrolled) return;
-    const mobile = window.matchMedia("(max-width: 767px)").matches;
-    const keys = mobile ? STEPS.map((s) => s.key) : [STEPS[active].key];
-    for (const key of keys) if (!requested.current.has(key)) void request(key);
-  }, [active, scrolled, request]);
+    for (const key of inView) if (!requested.current.has(key)) void request(key);
+  }, [inView, scrolled, request]);
 
-  const jumpTo = (i: number) => {
-    const el = sectionRef.current;
-    if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    const span = el.offsetHeight - window.innerHeight;
-    window.scrollTo({ top: top + (span * (i + 0.5)) / STEPS.length, behavior: reduce ? "auto" : "smooth" });
-  };
-
-  const step = STEPS[active];
-  const fade = reduce
-    ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
-    : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -10 },
-        transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const } };
+  const mark = (key: Key, on: boolean) =>
+    setInView((v) => { const n = new Set(v); if (on) n.add(key); else n.delete(key); return n; });
 
   return (
-    <>
-      {/* desktop: pinned frame, cross-fading steps */}
-      <div ref={sectionRef} className="relative hidden md:block" style={{ height: `${STEPS.length * 85}vh` }}>
-        <div className="sticky top-0 flex h-screen flex-col gap-10 pt-[16vh]">
-          <h2 className="font-mono text-[13px] text-muted">what comes back, and what you can make with it</h2>
-          <div className="grid w-full grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-12">
-            <div className="grid gap-8">
-              <nav aria-label="Steps" className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
-                {STEPS.map((s, i) => (
-                  <button key={s.key} onClick={() => jumpTo(i)}
-                          className={`transition-colors ${i === active ? "text-ink" : "text-faint hover:text-muted"}`}>
-                    0{i + 1} {s.title}
-                  </button>
-                ))}
-              </nav>
-              <div className="grid">
-              <AnimatePresence initial={false}>
-                <motion.div key={step.key} className="grid gap-4 [grid-area:1/1]" {...fade}>
-                  <h3 className="font-pixel text-4xl text-ink">{step.title}</h3>
-                  <p className="max-w-sm text-base text-muted">{step.line}</p>
-                  <RequestLine step={step} live={live[step.key]} loading={loading === step.key}
-                               error={error[step.key]} onRequest={() => request(step.key)} />
-                </motion.div>
-              </AnimatePresence>
-              </div>
-            </div>
-            <div className="grid">
-              <AnimatePresence initial={false}>
-                <motion.div key={step.key} className="[grid-area:1/1]" {...fade}>
-                  <Panel step={step} live={live[step.key]} />
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* mobile: stacked */}
-      <div className="grid gap-14 md:hidden">
-        <h2 className="font-mono text-[13px] text-muted">what comes back, and what you can make with it</h2>
-        {STEPS.map((s, i) => (
-          <div key={s.key} className="grid gap-4">
+    <div className="grid gap-16 md:gap-28">
+      <h2 className="font-mono text-[13px] text-muted">what comes back, and what you can make with it</h2>
+      {STEPS.map((step, i) => (
+        <motion.div
+          key={step.key}
+          className="grid items-start gap-6 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] md:gap-12"
+          initial={reduce ? false : { opacity: 0, y: 32 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ amount: 0.3 }}
+          transition={{ duration: reduce ? 0 : 0.6, ease: [0.22, 1, 0.36, 1] }}
+          onViewportEnter={() => mark(step.key, true)}
+          onViewportLeave={() => mark(step.key, false)}
+        >
+          <div className="grid gap-4">
             <span className="font-mono text-xs text-faint">0{i + 1} / 0{STEPS.length}</span>
-            <h3 className="font-pixel text-3xl text-ink">{s.title}</h3>
-            <p className="text-base text-muted">{s.line}</p>
-            <RequestLine step={s} live={live[s.key]} loading={loading === s.key}
-                         error={error[s.key]} onRequest={() => request(s.key)} />
-            <Panel step={s} live={live[s.key]} />
+            <h3 className="font-pixel text-3xl text-ink sm:text-4xl">{step.title}</h3>
+            <p className="max-w-sm text-base text-muted">{step.line}</p>
+            <RequestLine step={step} live={live[step.key]} loading={loading === step.key}
+                         error={error[step.key]} onRequest={() => request(step.key)} />
           </div>
-        ))}
-      </div>
-    </>
+          <Panel step={step} live={live[step.key]} />
+        </motion.div>
+      ))}
+    </div>
   );
 }
 
