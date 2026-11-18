@@ -86,30 +86,25 @@ export default function Home() {
         </Reveal>
       </Section>
 
-      <section className="px-5 sm:px-8">
-        <Reveal className="panel relative mx-auto grid w-full max-w-4xl justify-items-center gap-8 overflow-hidden p-8 text-center sm:p-14">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-white/[0.07] blur-3xl" />
-          <div className="grid justify-items-center gap-3">
-            <h2 className="headline text-4xl sm:text-6xl">Check out the docs.</h2>
-            <p className="max-w-lg text-lg text-muted">Every endpoint, the CLI, connecting agents, and how the catalog is built.</p>
-          </div>
-          <div className="grid w-full gap-3 text-left sm:grid-cols-2">
+      <Section id="docs" eyebrow="Documentation" title="Check out" muted="the docs."
+               line="Every endpoint, the CLI, connecting agents, and how the catalog is built.">
+        <Reveal className="grid justify-items-center gap-10">
+          <div className="grid w-full gap-px overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.08] sm:grid-cols-2">
             {[
               ["Quickstart", "Your first lookup in one line", "/quickstart"],
               ["Identify a record", "Barcode → album → exact pressing", "/guides/identify-a-record"],
               ["Connect an agent", "The MCP server and its tools", "/guides/agents"],
               ["API reference", "Every endpoint and field", "/api-reference/introduction"],
             ].map(([title, line, path]) => (
-              <a key={path} href={`${DOCS}${path}`}
-                 className="group grid gap-1 rounded-xl border border-white/[0.08] bg-white/[0.02] px-5 py-4 transition hover:border-white/20 hover:bg-white/[0.04]">
+              <a key={path} href={`${DOCS}${path}`} className="group grid content-start gap-2 bg-bg p-7 transition hover:bg-[#0c0c0e]">
                 <span className="font-medium text-ink">{title} <span className="text-faint transition group-hover:text-ink">→</span></span>
-                <span className="text-sm text-muted">{line}</span>
+                <span className="text-[0.9375rem] text-muted">{line}</span>
               </a>
             ))}
           </div>
           <a href={DOCS} className="btn-primary">Open the docs</a>
         </Reveal>
-      </section>
+      </Section>
     </div>
   );
 }
