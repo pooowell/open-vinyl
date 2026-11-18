@@ -29,7 +29,7 @@ export default async function Dashboard() {
     <div className="mx-auto grid max-w-5xl gap-12 px-4 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">API keys</h1>
+          <h1 className="font-pixel text-4xl text-ink">api keys</h1>
           <p className="text-muted">{dev.email}</p>
         </div>
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-2 text-sm">
@@ -112,12 +112,16 @@ export default async function Dashboard() {
       </section>
 
       <section className="grid gap-3">
-        <h2 className="text-lg font-semibold">Make a request</h2>
+        <h2 className="text-lg font-semibold">Make a request, or connect an agent</h2>
         <div className="relative min-w-0 rounded-xl bg-code text-code-ink">
           <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed"><code>{`curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206" \\
   -H "Authorization: Bearer YOUR_KEY"
 
-curl "https://api.openvinyl.dev/v1/me" -H "Authorization: Bearer YOUR_KEY"   # your limits and usage`}</code></pre>
+curl "https://api.openvinyl.dev/v1/me" -H "Authorization: Bearer YOUR_KEY"   # your limits and usage
+
+# agents (claude code)
+claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp \\
+  --header "Authorization: Bearer YOUR_KEY"`}</code></pre>
           <div className="absolute right-3 top-3"><CopyButton text={`curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206" -H "Authorization: Bearer YOUR_KEY"`} /></div>
         </div>
         <p className="text-sm text-muted">
