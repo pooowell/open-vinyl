@@ -38,6 +38,10 @@
   --font-pixel: var(--font-geist-pixel-square);
 }
 
+/* Scale the whole page with very wide screens: everything is sized in rem, so the root size drives it.
+   16px up to ~1440px wide, growing to 22px on very wide displays; phones stay at 16px. */
+html { font-size: clamp(16px, calc(0.5vw + 9px), 22px); }
+
 body { background: var(--bg); color: var(--ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
 ::selection { background: #ededed; color: #000; }
 :focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
@@ -47,7 +51,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @utility btn-primary { @apply btn bg-accent text-accent-ink hover:bg-white; }
 @utility btn-ghost { @apply btn border border-line bg-surface text-ink hover:border-faint; }
 @utility input { @apply w-full rounded-md border border-line bg-surface px-3 py-2.5 font-mono text-sm text-ink placeholder:text-faint focus:border-faint focus:outline-none; }
-@utility eyebrow { @apply font-mono text-[11px] uppercase tracking-[0.18em] text-faint; }
+@utility eyebrow { @apply font-mono text-[0.6875rem] uppercase tracking-[0.18em] text-faint; }
 @utility arrow-link { @apply font-mono text-sm text-ink transition [text-shadow:0_0_14px_rgba(255,255,255,0.35)] hover:[text-shadow:0_0_18px_rgba(255,255,255,0.7)]; }
 @utility card { @apply rounded-lg border border-line bg-surface; }
 

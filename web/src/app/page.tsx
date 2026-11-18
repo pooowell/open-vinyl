@@ -18,13 +18,13 @@ const JSON_LD = {
 
 export default function Home() {
   return (
-    <div className="mx-auto grid max-w-5xl gap-14 px-4 pb-24 pt-20 sm:pt-28">
+    <div className="mx-auto grid w-full max-w-6xl gap-20 px-5 pb-24 pt-16 sm:gap-28 sm:px-8 sm:pt-28">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
-      <section className="grid justify-items-center gap-5 text-center">
-        <p aria-hidden="true" className="font-pixel text-5xl leading-none text-ink sm:text-7xl">open vinyl</p>
-        <h1 className="text-lg font-normal text-ink">the free vinyl record api.</h1>
-        <p className="max-w-md text-base leading-relaxed text-muted">
+      <section className="grid justify-items-center gap-6 text-center">
+        <p aria-hidden="true" className="font-pixel text-6xl leading-none text-ink sm:text-8xl lg:text-9xl">open vinyl</p>
+        <h1 className="text-xl font-normal text-ink sm:text-2xl">the free vinyl record api.</h1>
+        <p className="max-w-xl text-base leading-relaxed text-muted sm:text-lg">
           look up any record by barcode, catalog number or artist. 8.1 million pressings.
         </p>
       </section>
@@ -37,10 +37,10 @@ export default function Home() {
         <Examples />
       </section>
 
-      <section className="card mx-auto grid w-full max-w-3xl gap-6 bg-surface/80 p-6 backdrop-blur sm:p-8">
+      <section className="card mx-auto grid w-full max-w-4xl gap-8 bg-surface/80 p-6 backdrop-blur sm:p-10">
         <div className="grid gap-2">
-          <h2 className="font-pixel text-3xl text-ink">check out the documentation</h2>
-          <p className="text-base text-muted">every endpoint, the cli, connecting agents, and how the catalog is built.</p>
+          <h2 className="font-pixel text-3xl text-ink sm:text-5xl">check out the documentation</h2>
+          <p className="text-base text-muted sm:text-lg">every endpoint, the cli, connecting agents, and how the catalog is built.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {[
@@ -50,13 +50,13 @@ export default function Home() {
             ["api reference", "every endpoint and field", "/api-reference/introduction"],
           ].map(([title, line, path]) => (
             <a key={path} href={`${DOCS}${path}`}
-               className="group grid gap-1 rounded-md border border-line px-4 py-3 transition hover:border-faint">
-              <span className="font-mono text-sm text-ink">{title} <span className="text-faint transition group-hover:text-ink">→</span></span>
-              <span className="text-[13px] text-muted">{line}</span>
+               className="group grid gap-1 rounded-md border border-line px-4 py-3.5 transition hover:border-faint sm:px-5 sm:py-4">
+              <span className="font-mono text-sm text-ink sm:text-base">{title} <span className="text-faint transition group-hover:text-ink">→</span></span>
+              <span className="text-sm text-muted sm:text-[0.9375rem]">{line}</span>
             </a>
           ))}
         </div>
-        <a href={DOCS} className="arrow-link justify-self-start">--&gt; open the docs &lt;--</a>
+        <a href={DOCS} className="arrow-link justify-self-start text-base">--&gt; open the docs &lt;--</a>
       </section>
     </div>
   );

@@ -17,7 +17,7 @@ export function GetStarted() {
             role="tab"
             aria-selected={m === mode}
             onClick={() => setMode(m)}
-            className={`rounded-md px-3 py-1.5 font-mono text-sm transition ${
+            className={`rounded-md px-4 py-2 font-mono text-sm transition sm:text-base ${
               m === mode ? "bg-ink text-bg" : "text-muted hover:text-ink"
             }`}
           >

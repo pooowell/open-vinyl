@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="relative isolate flex min-h-full flex-col">
         <div className="vinyl-bg" aria-hidden="true" />
         <header className="border-b border-line bg-bg/70 backdrop-blur">
-          <nav className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-4 font-mono text-sm">
+          <nav className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-4 sm:px-8 font-mono text-sm">
             <Link href="/" className="flex flex-1 items-center gap-2 text-ink">
               <LogoMark />
               open vinyl
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         <main className="flex-1">{children}</main>
         <footer className="border-t border-line">
-          <p className="mx-auto max-w-5xl px-4 py-6 text-center font-mono text-xs text-faint">
+          <p className="mx-auto max-w-6xl px-5 py-6 sm:px-8 text-center font-mono text-xs text-faint">
             © 2026 open vinyl · <Link href="/terms" className="hover:text-ink">terms</Link>
           </p>
         </footer>

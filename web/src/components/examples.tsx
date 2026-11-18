@@ -65,12 +65,12 @@ export function Examples() {
     setInView((v) => { const n = new Set(v); if (on) n.add(key); else n.delete(key); return n; });
 
   return (
-    <div className="grid gap-16 md:gap-28">
-      <h2 className="font-mono text-[13px] text-muted">what comes back, and what you can make with it</h2>
+    <div className="grid gap-20 md:gap-32">
+      <h2 className="text-center font-mono text-sm text-muted sm:text-base">what comes back, and what you can make with it</h2>
       {STEPS.map((step, i) => (
         <motion.div
           key={step.key}
-          className="grid items-start gap-6 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] md:gap-12"
+          className="mx-auto grid w-full max-w-5xl items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
           initial={reduce ? false : { opacity: 0, y: 32 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ amount: 0.3 }}
@@ -79,9 +79,9 @@ export function Examples() {
           onViewportLeave={() => mark(step.key, false)}
         >
           <div className="grid gap-4">
-            <span className="font-mono text-xs text-faint">0{i + 1} / 0{STEPS.length}</span>
-            <h3 className="font-pixel text-3xl text-ink sm:text-4xl">{step.title}</h3>
-            <p className="max-w-sm text-base text-muted">{step.line}</p>
+            <span className="font-mono text-sm text-faint">0{i + 1} / 0{STEPS.length}</span>
+            <h3 className="font-pixel text-4xl text-ink sm:text-5xl">{step.title}</h3>
+            <p className="max-w-md text-lg text-muted">{step.line}</p>
             <RequestLine step={step} live={live[step.key]} loading={loading === step.key}
                          error={error[step.key]} onRequest={() => request(step.key)} />
           </div>
@@ -98,14 +98,14 @@ function RequestLine({ step, live, loading, error, onRequest }: {
   return (
     <div className="card grid">
       <div className="flex items-center gap-3 px-4 py-2.5">
-        <code className="min-w-0 flex-1 [overflow-wrap:anywhere] font-mono text-[13px] text-ink">{data[step.key].request}</code>
+        <code className="min-w-0 flex-1 [overflow-wrap:anywhere] font-mono text-sm sm:text-[0.9375rem] text-ink">{data[step.key].request}</code>
         <button onClick={onRequest} disabled={loading}
                 className="shrink-0 rounded-md border border-line px-3 py-1 font-mono text-xs text-ink transition hover:border-faint">
           {loading ? "…" : "request"}
         </button>
       </div>
       {(error || live) && (
-        <div className="border-t border-line px-4 py-1.5 font-mono text-[11px] text-faint">
+        <div className="border-t border-line px-4 py-1.5 font-mono text-xs text-faint">
           {error ? <span className="text-warn">{error}</span>
             : live!.status === 429 ? <span className="text-warn">rate limit reached. try again in {live!.retryAfter ?? "a few"}s.</span>
             : <span><span className={live!.status < 300 ? "text-good" : "text-warn"}>{live!.status}</span> · {live!.ms} ms</span>}
@@ -120,16 +120,16 @@ function Panel({ step, live }: { step: Step; live?: Live }) {
   const usable = body && live?.status !== 429;
   return (
     <div className="card overflow-hidden">
-      <div className="border-b border-line px-4 py-3 font-mono text-[13px] text-muted">
+      <div className="border-b border-line px-4 py-3 font-mono text-sm sm:text-[0.9375rem] text-muted">
         → <span className="text-ink">{step.build}</span>
       </div>
-      <div className="min-h-[220px] p-4">
+      <div className="min-h-[15rem] p-4 sm:p-6">
         {usable ? <Rendered kind={step.key} body={body} />
-          : <p className="font-mono text-[13px] text-faint">{live ? "" : "scroll, or press request, to call the live api."}</p>}
+          : <p className="font-mono text-sm sm:text-[0.9375rem] text-faint">{live ? "" : "scroll, or press request, to call the live api."}</p>}
       </div>
       <details className="border-t border-line">
-        <summary className="cursor-pointer px-4 py-2.5 font-mono text-[12px] text-muted hover:text-ink">json</summary>
-        <pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] px-4 pb-4 font-mono text-[12px] leading-relaxed text-muted">
+        <summary className="cursor-pointer px-4 py-2.5 font-mono text-[0.8125rem] sm:text-sm text-muted hover:text-ink">json</summary>
+        <pre className="max-h-[16.25rem] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] px-4 pb-4 font-mono text-[0.8125rem] sm:text-sm leading-relaxed text-muted">
           {body ? JSON.stringify(body, null, 2) : ""}
         </pre>
       </details>
@@ -138,8 +138,8 @@ function Panel({ step, live }: { step: Step; live?: Live }) {
 }
 
 function Rendered({ kind, body }: { kind: Key; body: Record<string, unknown> }) {
-  const empty = <p className="font-mono text-[13px] text-faint">nothing came back for this request.</p>;
-  if ("detail" in body) return <p className="font-mono text-[13px] text-warn">{String(body.detail)}</p>;
+  const empty = <p className="font-mono text-sm sm:text-[0.9375rem] text-faint">nothing came back for this request.</p>;
+  if ("detail" in body) return <p className="font-mono text-sm sm:text-[0.9375rem] text-warn">{String(body.detail)}</p>;
   if (kind === "search") {
     const albums = (body.albums ?? []) as Album[];
     return albums.length ? <Rows albums={albums} /> : empty;
@@ -165,15 +165,15 @@ function Cover({ src, alt, size }: { src: string | null; alt: string; size: stri
 
 function Rows({ albums }: { albums: Album[] }) {
   return (
-    <ul className="grid gap-3">
+    <ul className="grid gap-4">
       {albums.map((a) => (
-        <li key={a.id} className="flex items-center gap-3">
-          <Cover src={a.cover} alt={a.title} size="h-12 w-12" />
+        <li key={a.id} className="flex items-center gap-4">
+          <Cover src={a.cover} alt={a.title} size="h-14 w-14 sm:h-16 sm:w-16" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] text-ink">{a.title}</p>
-            <p className="truncate text-[13px] text-muted">{[a.artist, a.year].filter(Boolean).join(" · ")}</p>
+            <p className="truncate text-base sm:text-lg text-ink">{a.title}</p>
+            <p className="truncate text-sm sm:text-[0.9375rem] text-muted">{[a.artist, a.year].filter(Boolean).join(" · ")}</p>
           </div>
-          <span className="shrink-0 font-mono text-[12px] text-faint">{a.vinyl_versions} pressings</span>
+          <span className="shrink-0 font-mono text-[0.8125rem] sm:text-sm text-faint">{a.vinyl_versions} pressings</span>
         </li>
       ))}
     </ul>
@@ -184,18 +184,18 @@ function WhichPressing({ album }: { album: Album & { pressings: { matched: numbe
   return (
     <div className="grid gap-4">
       <div className="flex items-center gap-4">
-        <Cover src={album.cover} alt={album.title} size="h-20 w-20" />
+        <Cover src={album.cover} alt={album.title} size="h-20 w-20 sm:h-24 sm:w-24" />
         <div className="min-w-0">
-          <p className="text-[15px] text-ink">{album.title}</p>
-          <p className="text-[13px] text-muted">{album.artist} · {album.year}</p>
-          <p className="mt-1 font-mono text-[12px] text-faint">this barcode is on {album.pressings.matched} pressings</p>
+          <p className="text-base sm:text-lg text-ink">{album.title}</p>
+          <p className="text-sm sm:text-[0.9375rem] text-muted">{album.artist} · {album.year}</p>
+          <p className="mt-1 font-mono text-[0.8125rem] sm:text-sm text-faint">this barcode is on {album.pressings.matched} pressings</p>
         </div>
       </div>
       <ul className="grid divide-y divide-line rounded-md border border-line">
         {album.pressings.items.map((p) => (
           <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2">
-            <span className="text-[13px] text-ink">{[p.country, p.year ?? "undated"].filter(Boolean).join(" ")}</span>
-            <span className="font-mono text-[12px] text-muted">{p.label[0] ? `${p.label[0].name} ${p.label[0].catno ?? ""}` : ""}</span>
+            <span className="text-sm sm:text-[0.9375rem] text-ink">{[p.country, p.year ?? "undated"].filter(Boolean).join(" ")}</span>
+            <span className="font-mono text-[0.8125rem] sm:text-sm text-muted">{p.label[0] ? `${p.label[0].name} ${p.label[0].catno ?? ""}` : ""}</span>
           </li>
         ))}
       </ul>
@@ -216,18 +216,18 @@ function RecordPage({ p }: { p: RecordData }) {
   return (
     <div className="grid gap-4">
       <div className="flex items-center gap-4">
-        <Cover src={p.album?.cover ?? null} alt={p.title} size="h-20 w-20" />
+        <Cover src={p.album?.cover ?? null} alt={p.title} size="h-20 w-20 sm:h-24 sm:w-24" />
         <div className="min-w-0">
-          <p className="text-[15px] text-ink">{p.title}</p>
-          <p className="text-[13px] text-muted">{p.artist}</p>
-          <p className="mt-1 font-mono text-[12px] text-faint">
+          <p className="text-base sm:text-lg text-ink">{p.title}</p>
+          <p className="text-sm sm:text-[0.9375rem] text-muted">{p.artist}</p>
+          <p className="mt-1 font-mono text-[0.8125rem] sm:text-sm text-faint">
             {[p.country, p.released].filter(Boolean).join(" · ")}
           </p>
         </div>
       </div>
       <ol className="grid gap-1">
         {(p.tracklist ?? []).map((t) => (
-          <li key={`${t.position}-${t.title}`} className="flex gap-3 text-[13px]">
+          <li key={`${t.position}-${t.title}`} className="flex gap-3 text-sm sm:text-[0.9375rem]">
             <span className="w-6 shrink-0 font-mono text-faint">{t.position}</span>
             <span className="min-w-0 flex-1 truncate text-ink">{t.title}</span>
             <span className="shrink-0 font-mono text-faint">{t.duration}</span>
