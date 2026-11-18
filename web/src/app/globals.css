@@ -65,6 +65,11 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @utility arrow-link { @apply font-mono text-sm text-ink transition [text-shadow:0_0_14px_rgba(255,255,255,0.35)] hover:[text-shadow:0_0_18px_rgba(255,255,255,0.7)]; }
 @utility card { @apply rounded-xl border border-white/10 bg-black/40; }
 
+/* Spotlight: a scan line sweeping a barcode. */
+@keyframes scan { 0%, 100% { top: 18%; } 50% { top: 78%; } }
+.scan-line { animation: scan 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .scan-line { animation: none; top: 50%; } }
+
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* Page atmosphere: soft monochrome glows and a fine grain, fixed behind everything. */

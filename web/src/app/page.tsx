@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Examples } from "@/components/examples";
 import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
+import { Spotlight } from "@/components/spotlight";
 import { Stats } from "@/components/stats";
 import { VinylBackground } from "@/components/vinyl-background";
 
@@ -84,6 +85,11 @@ export default function Home() {
             </div>
           ))}
         </Reveal>
+      </Section>
+
+      <Section id="spotlight" eyebrow="Spotlight" title="Built with" muted="Open Vinyl."
+               line="Apps that run on the same free API you do.">
+        <Spotlight />
       </Section>
 
       <Section id="docs" eyebrow="Documentation" title="Check out" muted="the docs."
