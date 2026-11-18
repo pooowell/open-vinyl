@@ -42,8 +42,11 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("discogs.release", "id, title, master_id, is_main_release, country, released, genres, styles, data_quality, "
                         "dump_date, jsonb_strip_nulls(jsonb_build_object('notes', raw->'notes')) as raw", None),
     ("discogs.release_label", None, None),
-    ("discogs.release_format", None, None),
+    # Lookups need these first (search, barcode); the big track and credit tables can come after.
+    ("catalog.album", None, None),
+    ("catalog.pressing", None, None),
     ("discogs.release_identifier", None, None),
+    ("discogs.release_format", None, None),
     ("discogs.release_company", None, f"entity_type_name in ({COMPANY_ROLES})"),
     ("discogs.release_track", None, None),
     ("discogs.release_credit", None, "role ilike '%lacquer cut%' or role ilike '%mastered by%'"),
@@ -59,8 +62,6 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("cover_art_archive.cover_art", None, f"release in {MB_IDS}"),
     ("cover_art_archive.cover_art_type", None,
      f"id in (select id from cover_art_archive.cover_art where release in {MB_IDS})"),
-    ("catalog.album", None, None),
-    ("catalog.pressing", None, None),
     ("derived.rule", None, None),
     ("derived.rule_run", None, None),
     ("derived.runout_mark", None, None),
