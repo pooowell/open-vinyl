@@ -60,11 +60,11 @@ button:disabled { opacity: 0.5; cursor: wait; }
 /* Background: a huge, faint record turning under a lamp. Grooves are static rings; the sheen
    (a conic gradient) rotates. Masked to fade out at the edges. Off with reduced motion. */
 .vinyl-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-/* The record: big, centered behind the hero, fading out toward the edges of the screen. */
+/* Records scattered over the background (positions in vinyl-background.tsx); the layer is dimmed. */
+.vinyl-bg { opacity: 0.4; }
 .vinyl-disc {
-  position: absolute; left: 50%; top: 42%; width: min(150vmin, 1400px); aspect-ratio: 1;
-  translate: -50% -50%; border-radius: 9999px; opacity: 0.85;
-  mask-image: radial-gradient(circle, #000 45%, transparent 72%);
+  position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px;
+  mask-image: radial-gradient(circle, #000 60%, transparent 71%);
 }
 .vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; }
 .vinyl-grooves {
