@@ -1,0 +1,131 @@
+#!/usr/bin/env sh
+# ov: the Open Vinyl command line. Look up vinyl records from your terminal, or hook up your agent.
+# Install: curl -fsSL https://openvinyl.dev/install.sh | sh
+# Needs only curl. Pretty-prints JSON with jq or python3 when available.
+set -eu
+
+API="${OPEN_VINYL_API:-https://api.openvinyl.dev}"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/openvinyl"
+KEY_FILE="$CONFIG_DIR/key"
+VERSION="0.1.0"
+
+usage() {
+  cat <<'EOF'
+ov: look up vinyl records with the Open Vinyl API
+
+  ov login <key>                save your API key (get one at https://openvinyl.dev)
+  ov barcode <digits>           album(s) for a barcode, with the pressings that match
+  ov search <artist title...>   find albums by text
+  ov album <album-id>           one album, e.g. ov album m10362
+  ov pressings <album-id> [--country US] [--year 1973] [--label Harvest] [--format LP]
+  ov code [--catno X] [--runout "SMAS-1-11163 F2"] [--label L] [--country C]
+  ov pressing <release-id>      everything about one pressing
+  ov me                         your key and rate limit
+  ov agent [claude|json|prompt] connect an agent: add the MCP server to Claude Code,
+                                print MCP JSON config, or print a prompt for any agent
+
+Your key is read from $OPEN_VINYL_KEY, else from ~/.config/openvinyl/key.
+Output is JSON; add --raw to skip pretty-printing.
+EOF
+}
+
+die() { echo "ov: $*" >&2; exit 1; }
+
+key() {
+  if [ -n "${OPEN_VINYL_KEY:-}" ]; then printf '%s' "$OPEN_VINYL_KEY"; return; fi
+  [ -f "$KEY_FILE" ] || die "no API key. Run: ov login <key>   (get one at https://openvinyl.dev)"
+  cat "$KEY_FILE"
+}
+
+RAW=0
+pretty() {
+  if [ "$RAW" = 1 ]; then cat
+  elif command -v jq >/dev/null 2>&1; then jq .
+  elif command -v python3 >/dev/null 2>&1; then python3 -m json.tool
+  else cat; fi
+}
+
+# get <path> [name value]... : GET with URL-encoded query parameters (empty values are skipped)
+get() {
+  path="$1"; shift
+  n=$#; i=0
+  while [ "$i" -lt "$n" ]; do          # rotate name/value pairs into curl flags
+    name="$1"; val="${2:-}"; shift 2; i=$((i + 2))
+    [ -n "$val" ] && set -- "$@" --data-urlencode "$name=$val"
+  done
+  out=$(mktemp)
+  status=$(curl -sS -G -o "$out" -w '%{http_code}' \
+    -H "Authorization: Bearer $(key)" -H "User-Agent: ov-cli/$VERSION" "$@" "$API$path") \
+    || { rm -f "$out"; die "couldn't reach $API"; }
+  if [ "$status" -ge 400 ]; then
+    detail=$(sed -n 's/.*"detail":"\([^"]*\)".*/\1/p' "$out")
+    rm -f "$out"
+    die "${detail:-HTTP $status}"
+  fi
+  pretty < "$out"
+  rm -f "$out"
+}
+
+mcp_json() {
+  printf '{\n  "mcpServers": {\n    "open-vinyl": {\n      "type": "http",\n      "url": "%s/mcp",\n      "headers": { "Authorization": "Bearer %s" }\n    }\n  }\n}\n' "$API" "$(key)"
+}
+
+# flags: --name value pairs after positional args
+flag() { name="$1"; shift; while [ $# -gt 0 ]; do [ "$1" = "--$name" ] && [ $# -ge 2 ] && { printf '%s' "$2"; return; }; shift; done; }
+
+for a in "$@"; do [ "$a" = "--raw" ] && RAW=1; done
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+
+case "$cmd" in
+  login)
+    [ $# -ge 1 ] || die "usage: ov login <key>"
+    case "$1" in ov_live_*) ;; *) die "that isn't an Open Vinyl key (they start with ov_live_)";; esac
+    mkdir -p "$CONFIG_DIR"; umask 077; printf '%s' "$1" > "$KEY_FILE"; chmod 600 "$KEY_FILE"
+    OPEN_VINYL_KEY="$1" get /v1/me >/dev/null && echo "saved. try: ov barcode 0 93624 95217 6" ;;
+  barcode)
+    [ $# -ge 1 ] || die "usage: ov barcode <digits>"
+    code=$(printf '%s' "$*" | sed 's/--raw//g; s/[^0-9]//g')
+    get /v1/albums barcode "$code" ;;
+  search)
+    q=$(printf '%s' "$*" | sed 's/--raw//g')
+    [ -n "$q" ] || die "usage: ov search <artist and/or title>"
+    get /v1/albums q "$q" limit 10 ;;
+  album)
+    [ $# -ge 1 ] || die "usage: ov album <album-id>"
+    get "/v1/albums/$1" ;;
+  pressings)
+    [ $# -ge 1 ] || die "usage: ov pressings <album-id> [--country C] [--year Y] [--label L] [--format F]"
+    id="$1"; shift
+    get "/v1/albums/$id/pressings" country "$(flag country "$@")" year "$(flag year "$@")" \
+      label "$(flag label "$@")" format "$(flag format "$@")" limit 25 ;;
+  code)
+    get /v1/search catno "$(flag catno "$@")" runout "$(flag runout "$@")" barcode "$(flag barcode "$@")" \
+      label "$(flag label "$@")" country "$(flag country "$@")" year "$(flag year "$@")" ;;
+  pressing)
+    [ $# -ge 1 ] || die "usage: ov pressing <release-id>"
+    get "/v1/pressings/$1" ;;
+  me) get /v1/me ;;
+  agent)
+    case "${1:-claude}" in
+      claude)
+        command -v claude >/dev/null 2>&1 || { echo "Claude Code not found. Run this where it's installed:"; \
+          echo "  claude mcp add --transport http open-vinyl $API/mcp --header \"Authorization: Bearer \$OPEN_VINYL_KEY\""; exit 0; }
+        claude mcp add --scope user --transport http open-vinyl "$API/mcp" --header "Authorization: Bearer $(key)" \
+          && echo "added. ask Claude: what album is barcode 093624952176?" ;;
+      json) mcp_json ;;
+      prompt)
+        cat <<EOF
+You can use the Open Vinyl API to identify vinyl records.
+- MCP server: $API/mcp  (header: Authorization: Bearer $(key))
+- REST: $API/v1  (same header). Docs for agents: https://docs.openvinyl.dev/llms.txt
+To identify a record: barcode first (GET /v1/albums?barcode=...), else artist and title
+(GET /v1/albums?q=...). Then narrow to the pressing with GET /v1/albums/{id}/pressings,
+using the returned facets to decide what to ask.
+EOF
+        ;;
+      *) die "usage: ov agent [claude|json|prompt]" ;;
+    esac ;;
+  version|--version|-v) echo "ov $VERSION" ;;
+  help|--help|-h) usage ;;
+  *) usage; exit 1 ;;
+esac

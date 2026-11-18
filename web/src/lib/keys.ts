@@ -17,7 +17,7 @@ export type ApiKey = {
   requests_30d: number;
 };
 
-export type Plan = { name: string; per_minute: number; per_day: number; description: string };
+export type Plan = { name: string; per_minute: number; per_day: number | null; description: string };
 
 export async function listKeys(developerId: number): Promise<ApiKey[]> {
   return sql<ApiKey[]>`

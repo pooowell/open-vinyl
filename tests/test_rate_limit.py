@@ -81,3 +81,17 @@ def test_new_key_format():
     k = keys.new_key()
     assert k.startswith("ov_live_") and len(k) == 40 and k[8:].isalnum()
     assert keys.hash_key(k) != k and len(keys.hash_key(k)) == 64
+
+
+def test_no_daily_cap(monkeypatch):
+    lim = RateLimiter(require_keys=True)
+    caller = Caller("key", "k9", 9, "free", per_minute=5, per_day=None)
+    monkeypatch.setattr(lim, "_lookup", lambda key: caller)
+    monkeypatch.setattr(lim, "_today_count", lambda c, day: lim._day_counts.setdefault((c.id, day), 0))
+    monkeypatch.setattr(lim, "_ensure_flusher", lambda: None)
+    t = [0.0]
+    monkeypatch.setattr(keys.time, "monotonic", lambda: t[0])
+    for _ in range(50):
+        t[0] += 60
+        d = lim.check("ov_live_any", "ip")
+        assert d.allowed and "X-RateLimit-Daily-Limit" not in d.headers

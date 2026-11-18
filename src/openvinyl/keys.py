@@ -29,7 +29,7 @@ from openvinyl import db
 KEY_PREFIX = "ov_live_"
 CACHE_SECONDS = 15            # a revoked key stops working within this many seconds
 FLUSH_SECONDS = 5             # how often usage is written to the database
-ANON = {"per_minute": 30, "per_day": 1000}   # no key, keys optional (self-hosting)
+ANON = {"per_minute": 30, "per_day": None}   # no key, when keys are optional
 
 
 def hash_key(key: str) -> str:
@@ -43,7 +43,7 @@ class Caller:
     key_id: int | None
     plan: str
     per_minute: int
-    per_day: int
+    per_day: int | None            # None: no daily cap
 
 
 @dataclass
@@ -127,7 +127,7 @@ class RateLimiter:
         now = time.monotonic()
         with self._lock:
             used_today = self._today_count(caller, day)
-            if used_today >= caller.per_day:
+            if caller.per_day is not None and used_today >= caller.per_day:
                 self._record(caller, day, limited=True)
                 return Decision(False, 429, f"Daily limit of {caller.per_day:,} requests reached. It resets at 00:00 UTC.",
                                 self._headers(caller.per_day, 0, reset_day, retry=reset_day - int(now_wall.timestamp())),
@@ -150,8 +150,9 @@ class RateLimiter:
             self._record(caller, day, limited=False)
             refill = int(time.time() + (caller.per_minute - b.tokens) / rate)
             headers = self._headers(caller.per_minute, int(b.tokens), refill)
-            headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
-            headers["X-RateLimit-Daily-Remaining"] = str(caller.per_day - used_today - 1)
+            if caller.per_day is not None:
+                headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
+                headers["X-RateLimit-Daily-Remaining"] = str(caller.per_day - used_today - 1)
         self._ensure_flusher()
         return Decision(True, headers=headers, caller=caller)
 

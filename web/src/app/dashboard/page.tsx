@@ -34,7 +34,7 @@ export default async function Dashboard() {
         </div>
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-2 text-sm">
           <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold capitalize text-accent">{plan.name}</span>
-          <span className="tabular-nums">{plan.per_minute.toLocaleString()}/min · {plan.per_day.toLocaleString()}/day per key</span>
+          <span className="tabular-nums">{plan.per_minute.toLocaleString()} requests/min per key</span>
         </div>
       </div>
 

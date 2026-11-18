@@ -169,7 +169,6 @@ export default async function Home() {
               <p className="text-[13px] text-muted">{p.description.toLowerCase()}</p>
               <div className="grid gap-1 font-mono text-[13px]">
                 <span><span className="text-ink">{p.per_minute.toLocaleString()}</span> <span className="text-faint">requests / minute</span></span>
-                <span><span className="text-ink">{p.per_day.toLocaleString()}</span> <span className="text-faint">requests / day</span></span>
               </div>
               {p.name === "free" ? (
                 <Link href="/login?next=/dashboard" className="arrow-link justify-self-start text-[13px]">--&gt; get a key</Link>
