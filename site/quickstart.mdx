@@ -1,95 +1,41 @@
 ---
 title: "Quickstart"
-description: "Get a key and make your first request, or run Open Vinyl yourself."
+description: "Get a free API key and look up your first vinyl record."
 ---
-
-## Use the hosted API
 
 <Steps>
   <Step title="Get a key">
-    Sign up at [openvinyl.dev](https://openvinyl.dev) with your email. Your first key is created right away; copy it, since it's only shown once.
+    Sign in at [openvinyl.dev](https://openvinyl.dev) with your email. A free key is created right away. Copy it, since it's only shown once.
   </Step>
   <Step title="Look up a record">
     ```bash
     export OPEN_VINYL_KEY=ov_live_...
-    curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206" \
+    curl "https://api.openvinyl.dev/v1/albums?barcode=093624952176" \
       -H "Authorization: Bearer $OPEN_VINYL_KEY"
     ```
   </Step>
-  <Step title="Check your limits">
+  <Step title="Or use the CLI, or your agent">
     ```bash
-    curl "https://api.openvinyl.dev/v1/me" -H "Authorization: Bearer $OPEN_VINYL_KEY"
+    curl -fsSL https://openvinyl.dev/install.sh | sh
+    ov login $OPEN_VINYL_KEY
+    ov barcode 093624952176
     ```
+    To give an agent access, see [Connect an agent](/guides/agents).
   </Step>
 </Steps>
 
-## Self-host
-
-You can also run the whole thing: load the open data dumps into Postgres, build the catalog, and run the API.
-
-<Note>
-A full load needs about 60 GB of disk and a few hours, mostly decompressing the dumps. Every step can be rerun on its own.
-</Note>
-
-## Requirements
-
-- Python 3.12+ and [uv](https://docs.astral.sh/uv/)
-- PostgreSQL 16 with `pg_trgm` and [pgvector](https://github.com/pgvector/pgvector) (pgvector is only needed for cover photos)
-
-<Steps>
-  <Step title="Install and create the database">
-    ```bash
-    git clone https://github.com/pooowell/open-vinyl.git
-    cd open-vinyl
-    uv sync                      # add --extra embed for cover photo matching
-    createdb openvinyl
-    cp .env.example .env         # set DATABASE_URL if it differs
-    uv run openvinyl migrate
-    ```
-  </Step>
-  <Step title="Load the sources">
-    Download the [Discogs data dumps](https://data.discogs.com/) into `data/` and the [MusicBrainz full export](https://data.metabrainz.org/pub/musicbrainz/data/fullexport/) into `data/musicbrainz/<export>/`.
-
-    ```bash
-    uv run openvinyl ingest all --dump 2026-11-01
-    uv run openvinyl ingest-mb all --export 20261114-002230
-    uv run openvinyl ingest-wikidata
-    ```
-  </Step>
-  <Step title="Build the catalog">
-    Groups pressings into albums, then fills derived fields.
-
-    ```bash
-    uv run openvinyl build-catalog
-    uv run openvinyl embed-covers --limit 50000   # optional, resumable
-    ```
-  </Step>
-  <Step title="Start the API">
-    ```bash
-    uv run openvinyl serve
-    ```
-    Interactive docs are at `http://127.0.0.1:8000/docs`.
-  </Step>
-</Steps>
-
-### First requests (self-hosted)
+## More lookups
 
 <CodeGroup>
-```bash Barcode
-curl "http://127.0.0.1:8000/v1/albums?barcode=0%2093624%2095217%206"
+```bash Artist and title
+curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac" -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
-```bash Text
-curl "http://127.0.0.1:8000/v1/albums?q=radiohead%20amnesiac"
+```bash Runout etching
+curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2" -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
-```bash Runout
-curl "http://127.0.0.1:8000/v1/search?runout=SMAS-1-11163%20F2"
-```
-
-```bash Cover photo
-curl -F "photo=@cover.jpg" "http://127.0.0.1:8000/v1/identify"
+```bash Your rate limit
+curl "https://api.openvinyl.dev/v1/me" -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 </CodeGroup>
-
-`uv run openvinyl status` lists every table with its row count, and `GET /v1/health` shows which dump each source was loaded from.

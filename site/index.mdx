@@ -1,6 +1,6 @@
 ---
 title: "Open Vinyl"
-description: "An open catalog of vinyl albums and pressings, and an API to identify a record from its barcode, its codes or a photo of the cover."
+description: "An open catalog of vinyl albums and pressings, and a free API to identify a record from its barcode, catalog number, runout or artist and title."
 ---
 
 Open Vinyl brings together open music data (Discogs, MusicBrainz, Wikidata and the Cover Art Archive) into one catalog of **8.1 million vinyl pressings** grouped into **3.9 million albums**. You can run it yourself, and build on its API.
@@ -21,7 +21,7 @@ Most people want to know *what record this is*: the album, its artist, its cover
     Load the data, start the API and make your first lookup.
   </Card>
   <Card title="Identify a record" icon="barcode" href="/guides/identify-a-record">
-    Barcode, codes or cover photo, then narrow to the exact pressing.
+    Barcode or codes first, then narrow to the exact pressing.
   </Card>
   <Card title="Albums and pressings" icon="layer-group" href="/concepts/albums-and-pressings">
     How pressings are grouped into albums, and the ID formats.
@@ -30,7 +30,7 @@ Most people want to know *what record this is*: the album, its artist, its cover
     Every endpoint, with parameters and responses.
   </Card>
   <Card title="Rate limits" icon="gauge" href="/api-reference/introduction#rate-limits">
-    Per-minute and daily limits, and the headers that report them.
+    One per-minute limit per key, and the headers that report it.
   </Card>
 </CardGroup>
 
@@ -64,4 +64,3 @@ curl "https://api.openvinyl.dev/v1/albums?barcode=889854626310" \
 
 - **Open data in.** Sources are CC0 or linked, never scraped. No prices from Discogs or eBay.
 - **Every value says where it came from.** Source data, derived values and user contributions are kept apart, each with its provenance.
-- **No photos kept.** Photos sent to the API are processed in memory. Only the facts read from them are stored.

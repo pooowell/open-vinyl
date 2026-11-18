@@ -1,6 +1,6 @@
 ---
 title: "Identify a record"
-description: "From a barcode, a code or a cover photo to the album, then to the exact pressing."
+description: "From a barcode, a code or an artist and title to the album, then to the exact pressing."
 ---
 
 Identification happens in two steps. The API gets you to the **album** right away. Getting to the exact **pressing** is optional, and your app decides how far to go.
@@ -9,7 +9,6 @@ Identification happens in two steps. The API gets you to the **album** right awa
 flowchart LR
   B[Barcode] --> A[Album]
   T[Artist and title] --> A
-  P[Cover photo] --> A
   A -->|optional| F[Filter and facets]
   C[Catalog number or runout] --> X[Pressing]
   F --> X
@@ -35,7 +34,7 @@ The response's `match` field tells you what to do next:
 | `one_pressing` | Exactly one pressing has this barcode | Done |
 | `one_album` | One album, several pressings | Stop at the album, or narrow (step 2) |
 | `several_albums` | The barcode is shared by different albums (0.8% of barcodes) | Show the albums and let the user pick |
-| `none` | Unknown barcode | Try text or a photo, then consider a [contribution](/guides/contributions) |
+| `none` | Unknown barcode | Try artist and title, then consider a [contribution](/guides/contributions) |
 
 <Tip>
 Decode the barcode on the device (for example with the browser's `BarcodeDetector` API) and send only the digits. It's faster and no image leaves the phone.
@@ -52,12 +51,7 @@ Word order doesn't matter and "the" is ignored. Albums with many vinyl versions 
 
 ### Cover photo
 
-```bash
-curl -F "photo=@front.jpg" "https://api.openvinyl.dev/v1/identify" \
-  -H "Authorization: Bearer $OPEN_VINYL_KEY"
-```
-
-Returns albums ranked by how much their cover looks like the photo. It works when the album's cover is in the index and the photo is upright: in testing, turning a sideways photo upright raised the score from 0.62 to 0.85. Records with no cover in the Cover Art Archive (often new releases) can't be found this way, so prefer the barcode whenever there is one.
+Photo identification (`POST /v1/identify`) isn't available on the hosted API yet; it returns `503`. Use the barcode or artist and title.
 
 ## 2. Narrow to the pressing
 
