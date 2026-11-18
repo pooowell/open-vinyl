@@ -1,0 +1,964 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Open Vinyl API",
+    "description": "Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), Wikidata (CC0) and Cover Art Archive links.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/albums": {
+      "get": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Find albums",
+        "description": "Find albums by text (`q`) or by `barcode`. Both return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
+        "operationId": "albums_v1_albums_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "artist and/or title, any order",
+              "title": "Q"
+            },
+            "description": "artist and/or title, any order"
+          },
+          {
+            "name": "barcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "as printed; spaces, dashes and leading zeros are fine",
+              "title": "Barcode"
+            },
+            "description": "as printed; spaces, dashes and leading zeros are fine"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Albums V1 Albums Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/albums/{album_id}": {
+      "get": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Get an album",
+        "description": "One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.",
+        "operationId": "album_v1_albums__album_id__get",
+        "parameters": [
+          {
+            "name": "album_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Album Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Album V1 Albums  Album Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/albums/{album_id}/pressings": {
+      "get": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "List an album's pressings",
+        "description": "The album's vinyl pressings, filtered by any combination of country, year, label, format, plant and catalog number. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most (\"Which country does the back say?\").",
+        "operationId": "album_pressings_v1_albums__album_id__pressings_get",
+        "parameters": [
+          {
+            "name": "album_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Album Id"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "exact label name, as listed in the label facet",
+              "title": "Label"
+            },
+            "description": "exact label name, as listed in the label facet"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "format descriptions that must all apply, e.g. LP, Reissue",
+              "default": [],
+              "title": "Format"
+            },
+            "description": "format descriptions that must all apply, e.g. LP, Reissue"
+          },
+          {
+            "name": "plant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pressing plant, as listed in the plant facet",
+              "title": "Plant"
+            },
+            "description": "pressing plant, as listed in the plant facet"
+          },
+          {
+            "name": "catno",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Catno"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Album Pressings V1 Albums  Album Id  Pressings Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/identify": {
+      "post": {
+        "tags": [
+          "Identify"
+        ],
+        "summary": "Identify an album from a cover photo",
+        "description": "Upload a photo of the front cover; get back the albums whose cover looks most like it, with a similarity score. The photo is processed in memory and never stored.\n\nA cover identifies the album, not the pressing: most pressings share artwork. Keep the cover upright, since a sideways photo scores much lower. Use a barcode when there is one; it is far more reliable.",
+        "operationId": "identify_v1_identify_post",
+        "parameters": [
+          {
+            "name": "k",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 25,
+              "default": 5,
+              "title": "K"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_identify_v1_identify_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Identify V1 Identify Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/search": {
+      "get": {
+        "tags": [
+          "Identify"
+        ],
+        "summary": "Find pressings by code",
+        "description": "Codes read off a record (barcode, catalog number, or any part of the runout etching) return candidate pressings, each with its album, a score, and which fields matched. Add `label`, `country`, `artist` or `title` to re-rank. `note` says when several pressings tie and what would separate them.\n\nFor artist and title alone, use `GET /v1/albums?q=`.",
+        "operationId": "search_v1_search_get",
+        "parameters": [
+          {
+            "name": "barcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "as printed; spaces and dashes are fine",
+              "title": "Barcode"
+            },
+            "description": "as printed; spaces and dashes are fine"
+          },
+          {
+            "name": "catno",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "catalog number, e.g. 'SMAS-11163'",
+              "title": "Catno"
+            },
+            "description": "catalog number, e.g. 'SMAS-11163'"
+          },
+          {
+            "name": "runout",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "any part of a matrix / runout etching",
+              "title": "Runout"
+            },
+            "description": "any part of a matrix / runout etching"
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "confirms a catno or barcode",
+              "title": "Label"
+            },
+            "description": "confirms a catno or barcode"
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "re-ranks code matches",
+              "title": "Artist"
+            },
+            "description": "re-ranks code matches"
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "re-ranks code matches",
+              "title": "Title"
+            },
+            "description": "re-ranks code matches"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Search V1 Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pressings/{release_id}": {
+      "get": {
+        "tags": [
+          "Pressings"
+        ],
+        "summary": "Get a pressing",
+        "description": "Everything known about one pressing, merged from all sources: labels and catalog numbers, formats, identifiers (barcodes, runouts), manufacturing credits, flags (limited, colored vinyl, run size), tracklist, images, conflicts between sources, `derived` values with the rule that produced each one, pending contributions, and provenance. The ID is the Discogs release ID.",
+        "operationId": "pressing_v1_pressings__release_id__get",
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Release Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Pressing V1 Pressings  Release Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/derived/rules": {
+      "get": {
+        "tags": [
+          "Data quality"
+        ],
+        "summary": "List derived-field rules",
+        "description": "How derived values are made (speed from size, pressing plant from runout marks, earliest year, ...) and how well each rule tested on the latest build: values added, rows tested, precision, and holdout precision.",
+        "operationId": "derived_rules_v1_derived_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Derived Rules V1 Derived Rules Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contributions": {
+      "post": {
+        "tags": [
+          "Contributions"
+        ],
+        "summary": "Submit a contribution",
+        "description": "Submit a missing or corrected value for a pressing or album. It is stored for review and does not change the catalog.\n\nSend facts from a photo in `evidence` (for example `barcode_decoded`), never the photo. Automatic checks run on submit (barcode check digit, whether the value is already known, agreement with derived values) and are returned in `checks`.",
+        "operationId": "contribute_v1_contributions_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Contribution"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Contribute V1 Contributions Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Contributions"
+        ],
+        "summary": "List the review queue",
+        "description": "Submissions by status (default `pending`), most corroborated first. Open for now; reviewers will need auth.",
+        "operationId": "review_queue_v1_contributions_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "pending",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "release_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Release Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Review Queue V1 Contributions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contributions/{sid}": {
+      "get": {
+        "tags": [
+          "Contributions"
+        ],
+        "summary": "Get a contribution",
+        "description": "One submission, its automatic checks, its review status, and how many different submitters sent the same value.",
+        "operationId": "contribution_v1_contributions__sid__get",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Contribution V1 Contributions  Sid  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Health and data versions",
+        "description": "Album, pressing and indexed-cover counts, plus the dump date and status of the latest load of each source.",
+        "operationId": "health_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Health V1 Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_identify_v1_identify_post": {
+        "properties": {
+          "photo": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Photo",
+            "description": "photo of the front cover"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photo"
+        ],
+        "title": "Body_identify_v1_identify_post"
+      },
+      "Contribution": {
+        "properties": {
+          "target_kind": {
+            "type": "string",
+            "title": "Target Kind",
+            "examples": [
+              "pressing"
+            ]
+          },
+          "release_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Id",
+            "examples": [
+              383812
+            ]
+          },
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Id"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "examples": [
+              "runout_b"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Value",
+            "examples": [
+              "07863-680451 B SNA"
+            ]
+          },
+          "submitter": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Submitter",
+            "description": "opaque id from your app"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Evidence",
+            "description": "facts extracted from a photo, never the photo itself"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_kind",
+          "field",
+          "value",
+          "submitter"
+        ],
+        "title": "Contribution"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "self-hosted (openvinyl serve)"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+---
+title: "Introduction"
+description: "Base URL, conventions and errors."
+---
+
+## Base URL
+
+Open Vinyl is self-hosted. `uv run openvinyl serve` starts the API at:
+
+```
+http://127.0.0.1:8000
+```
+
+All endpoints are under `/v1`. The running API also serves interactive docs at `/docs` and its OpenAPI spec at `/openapi.json`.
+
+## Authentication
+
+None in this version. Reads will stay open with API keys for rate limits; writes will require an account.
+
+## Conventions
+
+- **IDs.** Albums are `m…`, `g…` or `r…` (see [Albums and pressings](/concepts/albums-and-pressings)). Pressings use the Discogs release ID.
+- **Codes as printed.** Barcodes, catalog numbers and runouts can be sent exactly as they appear on the record. Spaces, dashes and case are ignored.
+- **Album first.** Lookups return albums. Pressings are included where they matched, and can be ignored.
+- **Provenance.** Values carry their source. Derived values carry their rule and confidence.
+
+## Errors
+
+| Status | Meaning |
+|---|---|
+| `400` | A required input is missing, e.g. neither `q` nor `barcode` |
+| `404` | The album, pressing or submission doesn't exist |
+| `422` | An input is malformed, e.g. a barcode without 8–14 digits |
+
+Errors return a JSON body with `detail`:
+
+```json
+{ "detail": "a barcode has 8 to 14 digits (UPC-A has 12, EAN-13 has 13)" }
+```
+
+## Regenerating this reference
+
+The endpoint pages are generated from the API's OpenAPI spec:
+
+```bash
+uv run openvinyl openapi   # writes site/api-reference/openapi.json
+```

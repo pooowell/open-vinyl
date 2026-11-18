@@ -1,0 +1,47 @@
+---
+title: "Derived fields"
+description: "Values worked out from data we already have, each with the rule that made it and how well that rule tests."
+---
+
+Some missing fields can be worked out from others: a 7" single without a stated speed is almost always 45 RPM, and a runout etched `MPO` was pressed at MPO in France. Open Vinyl fills these gaps with tested rules.
+
+- A derived value only fills a field the sources leave empty. It never overwrites source data.
+- Every value names its **rule** and a **confidence**.
+- Every build measures each rule again and records the result, so a rule that gets worse after a new dump shows up.
+
+## Rules
+
+| Rule | Field | Values | How it's tested | Precision |
+|---|---|---|---|---|
+| `speed.lp_33` | speed | 3.72M | Discogs defines "LP" as 33⅓ RPM | by definition |
+| `speed.7in_45` | speed | 341k | 7" singles that state one speed | 95.2% |
+| `year.album_earliest` | year_earliest | 614k | Leave-one-out on 4.5M dated pressings | 96.3% |
+| `year.barcode_1974` | year_earliest | 15k | Dated pressings with a barcode | 99.8% |
+| `plant.runout_mark` | plant | 80k | 10% of pressings held out | 96.6% |
+| `mastering.runout_mark` | mastering | 102k | 10% of pressings held out | 96.7% |
+
+Live numbers: `GET /v1/derived/rules` in the [API reference](/api-reference/introduction).
+
+## Runout marks
+
+Plant and mastering marks are found in the data, not typed in by hand. A word in a runout etching counts as a mark when it:
+
+1. appears on at least 100 pressings with a known "Pressed By" or "Mastered At" credit,
+2. across at least 10 different labels (so a label's own catalog prefix doesn't count), and
+3. names the same company at least 90% of the time.
+
+That finds 578 marks, such as `MPO`, `STERLING`, `MASTERDISK`, `SNA`, `ORLAKE` and `PCMJR`. Self-hosters can add their own marks or block mined ones in `derived.runout_mark` and `derived.runout_mark_block`; both survive rebuilds.
+
+## In a pressing response
+
+```json
+"derived": [
+  { "field": "plant", "value": "MPO", "rule": "plant.runout_mark", "confidence": 0.992,
+    "detail": { "mark": "MPO", "discogs_company_id": 56025 } },
+  { "field": "speed", "value": "33 ⅓ RPM", "rule": "speed.lp_33", "confidence": 0.95 }
+]
+```
+
+<Note>
+Speeds that pressings do state are a biased sample: people mostly write the speed down when it's unusual, so 75% of LPs with a stated speed say 45 RPM. Learning from those rows would mislabel millions of ordinary LPs, which is why `speed.lp_33` rests on the definition instead.
+</Note>

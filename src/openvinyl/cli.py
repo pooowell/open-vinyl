@@ -66,6 +66,20 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_openapi(args: argparse.Namespace) -> int:
+    """Write the API's OpenAPI spec (used by the Mintlify docs in site/)."""
+    import json
+    from pathlib import Path
+
+    from openvinyl.api import app
+
+    spec = app.openapi()
+    spec["servers"] = [{"url": args.server, "description": "self-hosted (openvinyl serve)"}]
+    Path(args.out).write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
+    print(f"wrote {args.out}: {len(spec['paths'])} paths")
+    return 0
+
+
 def cmd_build_catalog(args: argparse.Namespace) -> int:
     from openvinyl import catalog
 
@@ -114,6 +128,10 @@ def main(argv: list[str] | None = None) -> int:
     srv.add_argument("--port", type=int, default=8000)
     srv.add_argument("--reload", action="store_true")
     srv.set_defaults(func=cmd_serve)
+    oa = sub.add_parser("openapi", help="write the OpenAPI spec for the docs site")
+    oa.add_argument("--out", default="site/api-reference/openapi.json")
+    oa.add_argument("--server", default="http://127.0.0.1:8000")
+    oa.set_defaults(func=cmd_openapi)
     emb = sub.add_parser("embed-covers", help="embed Cover Art Archive front covers (resumable)")
     emb.add_argument("--limit", type=int, default=1000, help="covers to embed in this run")
     emb.add_argument("--workers", type=int, default=4, help="parallel image downloads")

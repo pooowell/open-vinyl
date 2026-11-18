@@ -1,0 +1,36 @@
+---
+title: "Data sources"
+description: "Where the data comes from, what each source adds, and how much of it exists."
+---
+
+| Source | Adds | License | Coverage of vinyl pressings |
+|---|---|---|---|
+| [Discogs data dumps](https://data.discogs.com/) | Pressings, labels, catalog numbers, formats, identifiers, credits, tracklists | CC0 | All 8.1M |
+| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_Database) | Release groups, extra barcodes, recordings, links | CC0 | 6.5% |
+| [Wikidata](https://www.wikidata.org/) | Album items, genres, Wikipedia links | CC0 | 13.2% of pressings sit in an album with a Wikidata item |
+| [Cover Art Archive](https://coverartarchive.org/) | Cover images (linked, never stored) | Owned by the rights holders | 3.7% have a front cover |
+
+<Warning>
+Cover images are not CC0. The API links to them and never copies them. Embeddings used by `/v1/identify` are computed from the images, and the images themselves are discarded.
+</Warning>
+
+## What's there and what isn't
+
+Share of the 8.1M vinyl pressings that have each field in the source data:
+
+| Field | Has it | Notes |
+|---|---|---|
+| Country, label, size | 97–100% | |
+| Catalog number | 95.9% | The identifier you can count on in every decade |
+| Year | 82.9% | 1.38M have no year; see [derived fields](/concepts/derived-fields) |
+| Runout etching | 44.1% | Strongest pressing identifier when present |
+| Pressing plant | 30.1% | Often recoverable from runout marks |
+| Barcode | 13.3% | None before about 1975; under half even in the 2020s |
+| Front cover image | 3.7% | Limits photo identification |
+
+Gaps fall into three kinds: values that **couldn't exist** (barcodes on a 1965 record), values that can be **derived** from other fields, and values that **only someone holding the record** can supply, which is what [contributions](/guides/contributions) are for.
+
+## Not used
+
+- **Prices.** Discogs marketplace data isn't in the dumps and its API terms don't allow building a price index. eBay's API license forbids storing or aggregating its listing data. A price index will come from user-reported sales.
+- **Scraping.** Nothing is scraped.

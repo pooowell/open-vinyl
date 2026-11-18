@@ -1,0 +1,60 @@
+---
+title: "Open Vinyl"
+description: "An open catalog of vinyl albums and pressings, and an API to identify a record from its barcode, its codes or a photo of the cover."
+---
+
+Open Vinyl brings together open music data (Discogs, MusicBrainz, Wikidata and the Cover Art Archive) into one catalog of **8.1 million vinyl pressings** grouped into **3.9 million albums**. You can run it yourself, and build on its API.
+
+## Album first, pressing second
+
+Most people want to know *what record this is*: the album, its artist, its cover. Collectors also care *which pressing* it is: the 1973 US Harvest original or the 2016 reissue. The API is shaped around that split.
+
+- Every lookup returns **albums**.
+- Each album can carry the **pressings** that matched. Ignore them if you only need the album.
+- Narrowing down to one pressing is a separate step, with filters and facet counts to drive it.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Load the data, start the API and make your first lookup.
+  </Card>
+  <Card title="Identify a record" icon="barcode" href="/guides/identify-a-record">
+    Barcode, codes or cover photo, then narrow to the exact pressing.
+  </Card>
+  <Card title="Albums and pressings" icon="layer-group" href="/concepts/albums-and-pressings">
+    How pressings are grouped into albums, and the ID formats.
+  </Card>
+  <Card title="API reference" icon="code" href="/api-reference/introduction">
+    Every endpoint, with parameters and responses.
+  </Card>
+</CardGroup>
+
+## A barcode lookup
+
+```bash
+curl "http://127.0.0.1:8000/v1/albums?barcode=889854626310"
+```
+
+```json
+{
+  "match": "one_pressing",
+  "albums": [{
+    "id": "m264742",
+    "artist": "Arcade Fire",
+    "title": "The Suburbs",
+    "year": 2010,
+    "cover": "https://coverartarchive.org/release/6eebd8bd-7d09-4a84-8bc3-bcc629c1a424/4021472103-250.jpg",
+    "pressings": {
+      "matched": 1,
+      "of_vinyl_versions": 6,
+      "items": [{ "id": 11346765, "country": "UK, Europe & US", "year": 2017,
+                  "label": [{ "name": "Columbia", "catno": "88985462631" }] }]
+    }
+  }]
+}
+```
+
+## Principles
+
+- **Open data in.** Sources are CC0 or linked, never scraped. No prices from Discogs or eBay.
+- **Every value says where it came from.** Source data, derived values and user contributions are kept apart, each with its provenance.
+- **No photos kept.** Photos sent to the API are processed in memory. Only the facts read from them are stored.

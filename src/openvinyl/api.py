@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 
 from openvinyl import db
 
-app = FastAPI(title="Open Vinyl API", version="0.0.2",
+app = FastAPI(title="Open Vinyl API", version="0.1.0",
               description="Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), "
                           "Wikidata (CC0) and Cover Art Archive links.")
 
@@ -89,7 +89,8 @@ def _album_card(a: dict, **extra: Any) -> dict:
     }
 
 
-@app.get("/v1/albums")
+@app.get("/v1/albums", tags=["Albums"], summary='Find albums',
+          description='Find albums by text (`q`) or by `barcode`. Both return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nText search matches artist and title in any order, ignores "the", and ranks well-known albums above one-off releases with a similar name.')
 def albums(q: str | None = Query(None, min_length=2, description="artist and/or title, any order"),
            barcode: str | None = Query(None, description="as printed; spaces, dashes and leading zeros are fine"),
            limit: int = Query(20, le=100)) -> dict[str, Any]:
@@ -160,7 +161,8 @@ def _albums_by_barcode(barcode: str) -> dict[str, Any]:
     return {"query": {"barcode": barcode}, "match": match, "count": len(albums_out), "albums": albums_out}
 
 
-@app.get("/v1/albums/{album_id}")
+@app.get("/v1/albums/{album_id}", tags=["Albums"], summary='Get an album',
+          description='One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.')
 def album(album_id: str) -> dict[str, Any]:
     with _conn() as conn:
         a = conn.execute(f"select {ALBUM_COLS} from catalog.album a where a.id = %s", (album_id,)).fetchone()
@@ -188,7 +190,8 @@ def album(album_id: str) -> dict[str, Any]:
     }
 
 
-@app.get("/v1/albums/{album_id}/pressings")
+@app.get("/v1/albums/{album_id}/pressings", tags=["Albums"], summary="List an album's pressings",
+          description='The album\'s vinyl pressings, filtered by any combination of country, year, label, format, plant and catalog number. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most ("Which country does the back say?").')
 def album_pressings(
     album_id: str,
     country: str | None = None,
@@ -264,7 +267,8 @@ def _pressing_row(r: dict) -> dict:
 
 # --------------------------------------------------------------------------- identify
 
-@app.post("/v1/identify")
+@app.post("/v1/identify", tags=["Identify"], summary='Identify an album from a cover photo',
+          description='Upload a photo of the front cover; get back the albums whose cover looks most like it, with a similarity score. The photo is processed in memory and never stored.\n\nA cover identifies the album, not the pressing: most pressings share artwork. Keep the cover upright, since a sideways photo scores much lower. Use a barcode when there is one; it is far more reliable.')
 async def identify(photo: UploadFile = File(..., description="photo of the front cover"),
                    k: int = Query(5, le=25)) -> dict[str, Any]:
     """Cover photo -> album candidates. Picking the pressing comes after, via /v1/albums/{id}/pressings."""
@@ -285,7 +289,8 @@ async def identify(photo: UploadFile = File(..., description="photo of the front
 
 # --------------------------------------------------------------------------- exact codes
 
-@app.get("/v1/search")
+@app.get("/v1/search", tags=["Identify"], summary='Find pressings by code',
+          description='Codes read off a record (barcode, catalog number, or any part of the runout etching) return candidate pressings, each with its album, a score, and which fields matched. Add `label`, `country`, `artist` or `title` to re-rank. `note` says when several pressings tie and what would separate them.\n\nFor artist and title alone, use `GET /v1/albums?q=`.')
 def search(
     barcode: str | None = Query(None, description="as printed; spaces and dashes are fine"),
     catno: str | None = Query(None, description="catalog number, e.g. 'SMAS-11163'"),
@@ -377,7 +382,8 @@ def _ambiguity_note(out: list[dict]) -> str | None:
 
 # --------------------------------------------------------------------------- pressing
 
-@app.get("/v1/pressings/{release_id}")
+@app.get("/v1/pressings/{release_id}", tags=["Pressings"], summary='Get a pressing',
+          description='Everything known about one pressing, merged from all sources: labels and catalog numbers, formats, identifiers (barcodes, runouts), manufacturing credits, flags (limited, colored vinyl, run size), tracklist, images, conflicts between sources, `derived` values with the rule that produced each one, pending contributions, and provenance. The ID is the Discogs release ID.')
 def pressing(release_id: int) -> dict[str, Any]:
     with _conn() as conn:
         p = conn.execute("select * from catalog.pressing where release_id = %s", (release_id,)).fetchone()
@@ -497,7 +503,8 @@ def _flags(formats: list[dict], notes: str | None) -> dict:
 
 # --------------------------------------------------------------------------- derived + contributions
 
-@app.get("/v1/derived/rules")
+@app.get("/v1/derived/rules", tags=["Data quality"], summary='List derived-field rules',
+          description='How derived values are made (speed from size, pressing plant from runout marks, earliest year, ...) and how well each rule tested on the latest build: values added, rows tested, precision, and holdout precision.')
 def derived_rules() -> dict[str, Any]:
     """Each rule with its metrics from the latest derive run."""
     with _conn() as conn:
@@ -589,7 +596,8 @@ def _contrib_checks(conn: psycopg.Connection, c: Contribution) -> dict[str, Any]
     return checks
 
 
-@app.post("/v1/contributions", status_code=201)
+@app.post("/v1/contributions", status_code=201, tags=["Contributions"], summary='Submit a contribution',
+          description='Submit a missing or corrected value for a pressing or album. It is stored for review and does not change the catalog.\n\nSend facts from a photo in `evidence` (for example `barcode_decoded`), never the photo. Automatic checks run on submit (barcode check digit, whether the value is already known, agreement with derived values) and are returned in `checks`.')
 def contribute(c: Contribution) -> dict[str, Any]:
     """Submit a missing or corrected value. It is stored for review and does not change the catalog."""
     if c.target_kind not in CONTRIB_FIELDS:
@@ -633,13 +641,15 @@ def _submission(conn: psycopg.Connection, sid: int) -> dict[str, Any]:
     return row
 
 
-@app.get("/v1/contributions/{sid}")
+@app.get("/v1/contributions/{sid}", tags=["Contributions"], summary='Get a contribution',
+          description='One submission, its automatic checks, its review status, and how many different submitters sent the same value.')
 def contribution(sid: int) -> dict[str, Any]:
     with _conn() as conn:
         return _submission(conn, sid)
 
 
-@app.get("/v1/contributions")
+@app.get("/v1/contributions", tags=["Contributions"], summary='List the review queue',
+          description='Submissions by status (default `pending`), most corroborated first. Open for now; reviewers will need auth.')
 def review_queue(status: str = "pending", release_id: int | None = None,
                  limit: int = Query(50, le=500)) -> dict[str, Any]:
     """Submissions to review, most corroborated first. (Open for now; reviewers get auth later.)"""
@@ -657,7 +667,8 @@ def review_queue(status: str = "pending", release_id: int | None = None,
     return {"status": status, "count": len(rows), "submissions": rows}
 
 
-@app.get("/v1/health")
+@app.get("/v1/health", tags=["System"], summary='Health and data versions',
+          description='Album, pressing and indexed-cover counts, plus the dump date and status of the latest load of each source.')
 def health() -> dict[str, Any]:
     with _conn() as conn:
         runs = conn.execute("""select distinct on (source, entity) source, entity, dump_date, status, finished_at

@@ -1,0 +1,73 @@
+---
+title: "Quickstart"
+description: "Run Open Vinyl locally: database, data load, API."
+---
+
+Open Vinyl is self-hosted. You load the open data dumps into Postgres, build the catalog, and run the API.
+
+<Note>
+A full load needs about 60 GB of disk and a few hours, mostly decompressing the dumps. Every step can be rerun on its own.
+</Note>
+
+## Requirements
+
+- Python 3.12+ and [uv](https://docs.astral.sh/uv/)
+- PostgreSQL 16 with `pg_trgm` and [pgvector](https://github.com/pgvector/pgvector) (pgvector is only needed for cover photos)
+
+<Steps>
+  <Step title="Install and create the database">
+    ```bash
+    git clone https://github.com/pooowell/open-vinyl.git
+    cd open-vinyl
+    uv sync                      # add --extra embed for cover photo matching
+    createdb openvinyl
+    cp .env.example .env         # set DATABASE_URL if it differs
+    uv run openvinyl migrate
+    ```
+  </Step>
+  <Step title="Load the sources">
+    Download the [Discogs data dumps](https://data.discogs.com/) into `data/` and the [MusicBrainz full export](https://data.metabrainz.org/pub/musicbrainz/data/fullexport/) into `data/musicbrainz/<export>/`.
+
+    ```bash
+    uv run openvinyl ingest all --dump 2026-11-01
+    uv run openvinyl ingest-mb all --export 20261114-002230
+    uv run openvinyl ingest-wikidata
+    ```
+  </Step>
+  <Step title="Build the catalog">
+    Groups pressings into albums, then fills derived fields.
+
+    ```bash
+    uv run openvinyl build-catalog
+    uv run openvinyl embed-covers --limit 50000   # optional, resumable
+    ```
+  </Step>
+  <Step title="Start the API">
+    ```bash
+    uv run openvinyl serve
+    ```
+    Interactive docs are at `http://127.0.0.1:8000/docs`.
+  </Step>
+</Steps>
+
+## First requests
+
+<CodeGroup>
+```bash Barcode
+curl "http://127.0.0.1:8000/v1/albums?barcode=0%2093624%2095217%206"
+```
+
+```bash Text
+curl "http://127.0.0.1:8000/v1/albums?q=radiohead%20amnesiac"
+```
+
+```bash Runout
+curl "http://127.0.0.1:8000/v1/search?runout=SMAS-1-11163%20F2"
+```
+
+```bash Cover photo
+curl -F "photo=@cover.jpg" "http://127.0.0.1:8000/v1/identify"
+```
+</CodeGroup>
+
+`uv run openvinyl status` lists every table with its row count, and `GET /v1/health` shows which dump each source was loaded from.

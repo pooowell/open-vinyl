@@ -1,0 +1,56 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Open Vinyl",
+  "description": "An open catalog of vinyl albums and pressings, with an API to identify records by barcode, code or cover photo.",
+  "colors": {
+    "primary": "#B4462B",
+    "light": "#E58A6E",
+    "dark": "#8F3520"
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": ["index", "quickstart"]
+          },
+          {
+            "group": "Concepts",
+            "pages": ["concepts/albums-and-pressings", "concepts/data-sources", "concepts/derived-fields"]
+          },
+          {
+            "group": "Guides",
+            "pages": ["guides/identify-a-record", "guides/contributions"]
+          }
+        ]
+      },
+      {
+        "tab": "API reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api-reference/introduction"]
+          },
+          {
+            "group": "Endpoints",
+            "openapi": "api-reference/openapi.json"
+          }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      { "label": "GitHub", "href": "https://github.com/pooowell/open-vinyl" }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/pooowell/open-vinyl"
+    }
+  }
+}
