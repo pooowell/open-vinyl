@@ -4,9 +4,9 @@
   "name": "Open Vinyl",
   "description": "Free vinyl record API: look up records by barcode, catalog number, runout or artist. No sign-up. REST, MCP and CLI.",
   "colors": {
-    "primary": "#B4462B",
-    "light": "#E58A6E",
-    "dark": "#8F3520"
+    "primary": "#111111",
+    "light": "#ededed",
+    "dark": "#111111"
   },
   "favicon": "/favicon.svg",
   "navigation": {
@@ -58,21 +58,14 @@
     ]
   },
   "navbar": {
-    "links": [
-      {
-        "label": "GitHub",
-        "href": "https://github.com/pooowell/open-vinyl"
-      }
-    ],
     "primary": {
       "type": "button",
       "label": "openvinyl.dev",
       "href": "https://openvinyl.dev"
     }
   },
-  "footer": {
-    "socials": {
-      "github": "https://github.com/pooowell/open-vinyl"
-    }
+  "logo": {
+    "light": "/logo-light.svg",
+    "dark": "/logo-dark.svg"
   }
 }

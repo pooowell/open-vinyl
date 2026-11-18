@@ -1,0 +1,256 @@
+{
+ "search": {
+  "request": "GET /v1/albums?q=radiohead",
+  "response": {
+   "query": "radiohead",
+   "count": 6,
+   "albums": [
+    {
+     "id": "m17008",
+     "artist": "Radiohead",
+     "title": "The Bends",
+     "year": 1995,
+     "vinyl_versions": 26,
+     "cover": "https://coverartarchive.org/release/3e8e8360-aaa6-464e-831f-2cb0e1fdcf87/27724277291-250.jpg"
+    },
+    {
+     "id": "m21501",
+     "artist": "Radiohead",
+     "title": "Kid A",
+     "year": 2000,
+     "vinyl_versions": 19,
+     "cover": "https://coverartarchive.org/release/59cc4c93-7b71-4ef4-a7aa-60b37f881a79/21047411414-250.jpg"
+    },
+    {
+     "id": "m21491",
+     "artist": "Radiohead",
+     "title": "OK Computer",
+     "year": 1997,
+     "vinyl_versions": 42,
+     "cover": "https://coverartarchive.org/release/839966ab-7612-447c-b805-2a36b3e18aa5/32573818398-250.jpg"
+    },
+    {
+     "id": "m21520",
+     "artist": "Radiohead",
+     "title": "In Rainbows",
+     "year": 2007,
+     "vinyl_versions": 29,
+     "cover": "https://coverartarchive.org/release/a58f4eb2-9829-37d5-b46c-e8163038e0f5/3559497964-250.jpg"
+    },
+    {
+     "id": "m13344",
+     "artist": "Radiohead",
+     "title": "Pablo Honey",
+     "year": 1993,
+     "vinyl_versions": 35,
+     "cover": "https://coverartarchive.org/release/b1a9b282-7f04-4d14-9aea-bcd2b33e3156/8898975548-250.jpg"
+    },
+    {
+     "id": "m21481",
+     "artist": "Radiohead",
+     "title": "Creep",
+     "year": 1992,
+     "vinyl_versions": 11,
+     "cover": "https://coverartarchive.org/release/e8c069b9-5ac3-48f5-93ba-c6e02db81b08/33304403262-250.jpg"
+    }
+   ]
+  }
+ },
+ "barcode": {
+  "request": "GET /v1/albums?barcode=093624952176",
+  "response": {
+   "match": "one_album",
+   "albums": [
+    {
+     "id": "m114267",
+     "artist": "The Flaming Lips",
+     "title": "Yoshimi Battles The Pink Robots",
+     "year": 2002,
+     "vinyl_versions": 14,
+     "cover": "https://coverartarchive.org/release/db57ad01-a627-4008-99f9-f6497658bcc8/34257649639-250.jpg",
+     "pressings": {
+      "matched": 5,
+      "items": [
+       {
+        "id": 3411172,
+        "country": "US",
+        "year": 2011,
+        "label": [
+         {
+          "name": "Warner Bros. Records",
+          "catno": "530200-1"
+         }
+        ],
+        "format": [
+         "LP",
+         "Remastered",
+         "Album",
+         "Reissue"
+        ]
+       },
+       {
+        "id": 5309158,
+        "country": "Europe",
+        "year": 2011,
+        "label": [
+         {
+          "name": "Warner Bros. Records",
+          "catno": "1-530200 (K1)"
+         }
+        ],
+        "format": [
+         "LP",
+         "Album",
+         "Reissue"
+        ]
+       },
+       {
+        "id": 15871518,
+        "country": "USA & Europe",
+        "year": 2019,
+        "label": [
+         {
+          "name": "Warner Records",
+          "catno": "093624952176"
+         }
+        ],
+        "format": [
+         "LP",
+         "Remastered",
+         "Album",
+         "Reissue"
+        ]
+       },
+       {
+        "id": 30551773,
+        "country": "US",
+        "year": 2023,
+        "label": [
+         {
+          "name": "Warner Records",
+          "catno": "093624952176"
+         },
+         {
+          "name": "Lovely Sorts Of Death Music",
+          "catno": "093624952176"
+         }
+        ],
+        "format": [
+         "LP",
+         "Remastered",
+         "Album",
+         "Reissue"
+        ]
+       },
+       {
+        "id": 37867968,
+        "country": "US",
+        "year": null,
+        "label": [
+         {
+          "name": "Warner Records",
+          "catno": "093624952176"
+         },
+         {
+          "name": "Lovely Sorts Of Death Music",
+          "catno": "093624952176"
+         }
+        ],
+        "format": [
+         "LP",
+         "Remastered",
+         "Album",
+         "Reissue"
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "pressing": {
+  "request": "GET /v1/pressings/367104",
+  "response": {
+   "id": 367104,
+   "artist": "Pink Floyd",
+   "title": "The Dark Side Of The Moon",
+   "country": "US",
+   "released": "1973-03-01",
+   "label": [
+    {
+     "name": "Harvest",
+     "catno": "SMAS-11163"
+    }
+   ],
+   "album": {
+    "id": "m10362",
+    "cover": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818-250.jpg"
+   },
+   "identifiers": {
+    "runouts": [
+     {
+      "value": "(SMAS-1-11163)",
+      "where": "Center label A-side"
+     },
+     {
+      "value": "(SMAS-2-11163)",
+      "where": "Center label B-side"
+     }
+    ]
+   },
+   "tracklist": [
+    {
+     "position": "A1",
+     "title": "Speak To Me",
+     "duration": null
+    },
+    {
+     "position": "A2",
+     "title": "Breathe",
+     "duration": null
+    },
+    {
+     "position": "A3",
+     "title": "On The Run",
+     "duration": null
+    },
+    {
+     "position": "A4",
+     "title": "Time",
+     "duration": null
+    },
+    {
+     "position": "A5",
+     "title": "The Great Gig In The Sky",
+     "duration": null
+    },
+    {
+     "position": "B1",
+     "title": "Money",
+     "duration": null
+    },
+    {
+     "position": "B2",
+     "title": "Us And Them",
+     "duration": null
+    },
+    {
+     "position": "B3",
+     "title": "Any Colour You Like",
+     "duration": null
+    },
+    {
+     "position": "B4",
+     "title": "Brain Damage",
+     "duration": null
+    },
+    {
+     "position": "B5",
+     "title": "Eclipse",
+     "duration": null
+    }
+   ]
+  }
+ }
+}
