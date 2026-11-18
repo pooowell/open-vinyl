@@ -74,7 +74,7 @@ export function Examples() {
           return (
             <motion.div
               key={step.key}
-              className={`mx-auto grid min-h-[100svh] w-full max-w-5xl content-center items-center gap-10 py-16 ${
+              className={`mx-auto grid min-h-[100svh] w-full snap-center max-w-5xl content-center items-center gap-10 py-16 ${
                 shown ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16" : "justify-items-center"}`}
               initial={{ opacity: 0, y: 48, scale: 0.98 }}
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
@@ -109,7 +109,7 @@ function RequestLine({ step, live, loading, error, onRequest }: {
   return (
     <div className="card grid overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
-        <code className="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere] font-mono text-sm text-ink sm:text-base">
+        <code className="one-line min-w-0 flex-1 basis-60 font-mono text-sm text-ink sm:text-base">
           <span className="text-good">{method}</span> {rest.join(" ")}
         </code>
         <motion.button

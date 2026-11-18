@@ -18,12 +18,12 @@ export function OneLiner({ command }: { command: string }) {
             /* clipboard blocked: the command stays selectable */
           }
         }}
-        className="card group flex w-full min-w-0 items-start gap-3 px-4 py-4 text-left transition hover:border-faint sm:px-6 sm:py-5"
+        className="card group flex w-full min-w-0 items-center gap-3 px-4 py-4 text-left transition hover:border-faint sm:px-6 sm:py-5"
         aria-label={`Copy: ${command}`}
       >
-        <span className="select-none font-mono text-base leading-relaxed text-faint sm:text-lg">$</span>
-        <code className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-base leading-relaxed text-ink sm:text-lg">{command}</code>
-        <span className="shrink-0 pt-0.5 font-mono text-xs text-muted group-hover:text-ink">{copied ? "copied" : "copy"}</span>
+        <span className="select-none font-mono text-sm leading-relaxed text-faint sm:text-lg">$</span>
+        <code className="one-line min-w-0 flex-1 pr-6 max-sm:[mask-image:linear-gradient(to_right,#000_80%,transparent)] font-mono text-sm leading-relaxed text-ink sm:text-lg">{command}</code>
+        <span className="shrink-0 font-mono text-xs text-muted group-hover:text-ink">{copied ? "copied" : "copy"}</span>
       </button>
     </div>
   );
