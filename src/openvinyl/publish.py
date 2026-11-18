@@ -131,7 +131,9 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
             with local.cursor() as src, target.cursor() as dst:
                 with src.copy(f"copy ({query}) to stdout") as out, dst.copy(f"copy {table} ({col_list}) from stdin") as into:
                     for chunk in out:
-                        into.write(chunk)
+                        # Copy the bytes: the chunk is a view into a buffer psycopg reuses, and over a
+                        # slow link the write can still be queued when it's overwritten (seen as 0x00s).
+                        into.write(bytes(chunk))
                 rows = dst.rowcount
             target.commit()
             for _, ddl in index_defs:
