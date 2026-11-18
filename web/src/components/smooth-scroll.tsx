@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 const SNAP_RANGE = 0.35; // snap when a section's centre is within 35% of the screen height of the middle
 const IDLE_MS = 140;     // how long scrolling must be still before snapping
+const USER_MS = 800;     // only snap after scrolling the reader did (wheel, touch, keys) within this long
 
 /**
  * Smooth wheel scrolling (Lenis), plus a soft snap: once scrolling settles, a [data-snap] section near
@@ -22,11 +23,16 @@ export function SmoothScroll() {
     });
 
     let touching = false;
+    let lastInput = 0; // when the reader last scrolled; layout shifts and clicks never trigger a snap
+    const input = () => { lastInput = performance.now(); };
+    const keyInput = (e: KeyboardEvent) => {
+      if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", " ", "Home", "End"].includes(e.key)) input();
+    };
     let snapping = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const snap = () => {
-      if (touching || snapping) return;
+      if (touching || snapping || performance.now() - lastInput > USER_MS + IDLE_MS) return;
       const vh = window.innerHeight;
       let best: { el: HTMLElement; offset: number } | null = null;
       for (const el of document.querySelectorAll<HTMLElement>("[data-snap]")) {
@@ -47,16 +53,20 @@ export function SmoothScroll() {
       clearTimeout(timer);
       if (!snapping) timer = setTimeout(snap, IDLE_MS);
     };
-    const touchStart = () => { touching = true; clearTimeout(timer); };
-    const touchEnd = () => { touching = false; settle(); };
+    const touchStart = () => { touching = true; input(); clearTimeout(timer); };
+    const touchEnd = () => { touching = false; input(); settle(); };
 
     window.addEventListener("scroll", settle, { passive: true });
+    window.addEventListener("wheel", input, { passive: true });
+    window.addEventListener("keydown", keyInput);
     window.addEventListener("touchstart", touchStart, { passive: true });
     window.addEventListener("touchend", touchEnd, { passive: true });
     return () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", settle);
+      window.removeEventListener("wheel", input);
+      window.removeEventListener("keydown", keyInput);
       window.removeEventListener("touchstart", touchStart);
       window.removeEventListener("touchend", touchEnd);
       lenis.destroy();
