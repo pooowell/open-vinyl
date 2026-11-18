@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
 
@@ -22,19 +22,15 @@ type Live = { body: unknown; status: number; ms: number; retryAfter: string | nu
 
 /**
  * Three steps, each a row: the request on the left, the rendered live response on the right. Rows fade in
- * as they scroll into view and out as they leave (Motion whileInView), and request live data once in view.
+ * as they scroll into view (Motion whileInView). Live data loads only when the visitor presses request.
  */
 export function Examples() {
   const [live, setLive] = useState<Partial<Record<Key, Live>>>({});
   const [loading, setLoading] = useState<Key | null>(null);
   const [error, setError] = useState<Partial<Record<Key, string>>>({});
-  const [scrolled, setScrolled] = useState(false);
-  const [inView, setInView] = useState<Set<Key>>(new Set());
-  const requested = useRef<Set<Key>>(new Set());
   const reduce = useReducedMotion();
 
   const request = useCallback(async (key: Key) => {
-    requested.current.add(key);
     setLoading(key);
     setError((e) => ({ ...e, [key]: undefined }));
     const started = performance.now();
@@ -50,19 +46,6 @@ export function Examples() {
     }
   }, []);
 
-  // Nothing loads when the page opens; after the visitor scrolls, a step requests once when it's in view.
-  useEffect(() => {
-    const onScroll = () => { if (window.scrollY > 40) setScrolled(true); };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  useEffect(() => {
-    if (!scrolled) return;
-    for (const key of inView) if (!requested.current.has(key)) void request(key);
-  }, [inView, scrolled, request]);
-
-  const mark = (key: Key, on: boolean) =>
-    setInView((v) => { const n = new Set(v); if (on) n.add(key); else n.delete(key); return n; });
 
   return (
     <div className="grid gap-20 md:gap-32">
@@ -75,8 +58,6 @@ export function Examples() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ amount: 0.3 }}
           transition={{ duration: reduce ? 0 : 0.6, ease: [0.22, 1, 0.36, 1] }}
-          onViewportEnter={() => mark(step.key, true)}
-          onViewportLeave={() => mark(step.key, false)}
         >
           <div className="grid gap-4">
             <span className="font-mono text-sm text-faint">0{i + 1} / 0{STEPS.length}</span>
@@ -125,7 +106,7 @@ function Panel({ step, live }: { step: Step; live?: Live }) {
       </div>
       <div className="min-h-[15rem] p-4 sm:p-6">
         {usable ? <Rendered kind={step.key} body={body} />
-          : <p className="font-mono text-sm sm:text-[0.9375rem] text-faint">{live ? "" : "scroll, or press request, to call the live api."}</p>}
+          : <p className="font-mono text-sm sm:text-[0.9375rem] text-faint">{live ? "" : "press request to call the live api."}</p>}
       </div>
       <details className="border-t border-line">
         <summary className="cursor-pointer px-4 py-2.5 font-mono text-[0.8125rem] sm:text-sm text-muted hover:text-ink">json</summary>
