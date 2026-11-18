@@ -33,8 +33,7 @@ export default function Home() {
         <GetStarted />
       </section>
 
-      <section className="grid gap-4">
-        <h2 className="font-mono text-[13px] text-muted">what comes back, and what you can make with it</h2>
+      <section>
         <Examples />
       </section>
 
