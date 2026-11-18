@@ -1,5 +1,5 @@
 import { Examples } from "@/components/examples";
-import { OneLiner } from "@/components/one-liner";
+import { GetStarted } from "@/components/get-started";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
 
@@ -29,16 +29,13 @@ export default function Home() {
         </p>
       </section>
 
+      <section className="mx-auto grid w-full max-w-3xl">
+        <GetStarted />
+      </section>
+
       <section className="grid gap-4">
         <h2 className="font-mono text-[13px] text-muted">what comes back, and what you can make with it</h2>
         <Examples />
-      </section>
-
-      <section className="grid gap-8">
-        <OneLiner label="install the cli" command="curl -fsSL https://openvinyl.dev/install.sh | sh"
-                  then="then: ov barcode 093624952176" />
-        <OneLiner label="add to claude code" command="claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp"
-                  then='then ask: "what album is barcode 093624952176?"' />
       </section>
 
       <a href={DOCS} className="arrow-link justify-self-center text-base">--&gt; docs &lt;--</a>

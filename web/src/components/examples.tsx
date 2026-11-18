@@ -16,9 +16,9 @@ type Key = (typeof EXAMPLES)[number]["key"];
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "https://api.openvinyl.dev";
 
-type Live = { body: unknown; status: number; ms: number; remaining: string | null };
+type Live = { body: unknown; status: number; ms: number; retryAfter: string | null };
 
-/** Saved API responses next to what an app can render from them; "request" fetches the live one. */
+/** Live API requests next to what an app can render from the response. */
 export function Examples() {
   const [active, setActive] = useState<Key>("search");
   const [live, setLive] = useState<Partial<Record<Key, Live>>>({});
@@ -27,7 +27,7 @@ export function Examples() {
   const ex = data[active];
   const meta = EXAMPLES.find((e) => e.key === active)!;
   const current = live[active];
-  const body = (current?.body ?? ex.response) as Record<string, unknown>;
+  const body = (current?.body ?? null) as Record<string, unknown> | null;
 
   async function request() {
     setLoading(true);
@@ -37,7 +37,7 @@ export function Examples() {
       const res = await fetch(API + ex.request.replace(/^GET /, ""));
       const json = await res.json();
       setLive((l) => ({ ...l, [active]: { body: json, status: res.status, ms: Math.round(performance.now() - started),
-                                          remaining: res.headers.get("X-RateLimit-Remaining") } }));
+                                          retryAfter: res.headers.get("Retry-After") } }));
     } catch {
       setError("couldn't reach the api. try again in a moment.");
     } finally {
@@ -75,14 +75,15 @@ export function Examples() {
               {loading ? "…" : "request"}
             </button>
           </div>
-          <div className="border-b border-line px-4 py-1.5 font-mono text-[11px] text-faint">
-            {error ? <span className="text-warn">{error}</span>
-              : current ? <span><span className={current.status < 300 ? "text-good" : "text-warn"}>{current.status}</span> · {current.ms} ms
-                  {current.remaining !== null && <> · {current.remaining} requests left this minute</>}</span>
-              : "saved response · press request to call the live api"}
-          </div>
-          <pre className="max-h-[420px] min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-4 font-mono text-[12px] leading-relaxed text-muted">
-            {JSON.stringify(body, null, 2)}
+          {(error || current) && (
+            <div className="border-b border-line px-4 py-1.5 font-mono text-[11px] text-faint">
+              {error ? <span className="text-warn">{error}</span>
+                : current!.status === 429 ? <span className="text-warn">rate limit reached. try again in {current!.retryAfter ?? "a few"}s.</span>
+                : <span><span className={current!.status < 300 ? "text-good" : "text-warn"}>{current!.status}</span> · {current!.ms} ms</span>}
+            </div>
+          )}
+          <pre className="max-h-[420px] min-h-[220px] flex-1 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-4 font-mono text-[12px] leading-relaxed text-muted">
+            {body ? JSON.stringify(body, null, 2) : <span className="text-faint">press request to call the live api.</span>}
           </pre>
         </div>
         <div className="card min-w-0">
@@ -90,7 +91,8 @@ export function Examples() {
             → <span className="text-ink">{meta.build}</span>
           </div>
           <div className="p-4">
-            <Rendered kind={active} body={body} />
+            {body && current?.status !== 429 ? <Rendered kind={active} body={body} />
+              : <p className="font-mono text-[13px] text-faint">the response renders here.</p>}
           </div>
         </div>
       </div>
@@ -164,7 +166,14 @@ function WhichPressing({ album }: { album: Album & { pressings: { matched: numbe
   );
 }
 
-type RecordData = typeof data.pressing.response;
+type RecordData = {
+  title: string;
+  artist: string | null;
+  country: string | null;
+  released: string | null;
+  album?: { cover: string | null };
+  tracklist?: { position: string; title: string; duration: string | null }[];
+};
 
 function RecordPage({ p }: { p: RecordData }) {
   return (

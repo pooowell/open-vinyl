@@ -142,8 +142,8 @@ class RateLimiter:
             if b.tokens < 1:
                 wait = max(1, int((1 - b.tokens) / rate + 0.999))
                 self._record(caller, day, limited=True)
-                return Decision(False, 429, f"Too many requests: {caller.per_minute} per minute on the "
-                                            f"{caller.plan} plan. Retry in {wait}s.",
+                return Decision(False, 429, f"Too many requests: the limit is {caller.per_minute} per minute. "
+                                            f"Retry in {wait}s.",
                                 self._headers(caller.per_minute, 0, int(time.time()) + wait, retry=wait), caller)
             b.tokens -= 1
             self._day_counts[(caller.id, day)] = used_today + 1
