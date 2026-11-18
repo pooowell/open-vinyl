@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Examples } from "@/components/examples";
-import { OneLiner } from "@/components/one-liner";
+import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Stats } from "@/components/stats";
 import { VinylBackground } from "@/components/vinyl-background";
@@ -55,17 +55,8 @@ export default function Home() {
         </div>
       </section>
 
-      <Section id="start" eyebrow="One catalog" title="Two ways in." line="Same catalog, same live data. From your terminal, or through your agent.">
-        <Reveal className="panel grid overflow-hidden md:grid-cols-2">
-          <Way tag="For humans" title="The CLI" line="Look up records from your terminal. Install it in one line."
-               command="curl -fsSL https://openvinyl.dev/install.sh | sh"
-               points={["Barcode, artist and title, or catalog number", "JSON out, ready to pipe into anything", "Needs only curl"]}
-               href={`${DOCS}/guides/cli`} cta="CLI guide" />
-          <Way tag="For agents" title="The MCP server" line="Give Claude or any MCP client the whole catalog."
-               command="claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp"
-               points={["Six tools, from barcode to tracklist", "Claude Code, Claude Desktop, Cursor and more", "Introduces itself, then asks what you're holding"]}
-               href={`${DOCS}/guides/agents`} cta="Agent guide" />
-        </Reveal>
+      <Section id="start" title="Get started">
+        <GetStarted />
       </Section>
 
       <Section id="examples" eyebrow="A closer look" title="Request in." muted="Records out."
@@ -124,44 +115,18 @@ export default function Home() {
 }
 
 function Section({ id, eyebrow, title, muted, line, children }: {
-  id?: string; eyebrow: string; title: string; muted?: string; line: string; children: ReactNode;
+  id?: string; eyebrow?: string; title: string; muted?: string; line?: string; children: ReactNode;
 }) {
   return (
-    <section id={id} className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] scroll-mt-24 gap-12 px-5 sm:px-8">
+    <section id={id} className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] scroll-mt-24 gap-10 px-5 sm:px-8">
       <Reveal className="grid grid-cols-[minmax(0,1fr)] justify-items-center gap-4 text-center">
-        <span className="eyebrow">{eyebrow}</span>
+        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <h2 className="headline text-4xl sm:text-6xl">
           {title}{muted && <> <span className="text-faint">{muted}</span></>}
         </h2>
-        <p className="max-w-xl text-lg text-muted">{line}</p>
+        {line && <p className="max-w-xl text-lg text-muted">{line}</p>}
       </Reveal>
       {children}
     </section>
-  );
-}
-
-function Way({ tag, title, line, command, points, href, cta }: {
-  tag: string; title: string; line: string; command: string; points: string[]; href: string; cta: string;
-}) {
-  return (
-    <div className="grid content-start gap-6 border-white/[0.08] p-7 sm:p-10 md:[&:nth-child(2)]:border-l max-md:[&:nth-child(2)]:border-t">
-      <span className="pill justify-self-start"><span className="h-1.5 w-1.5 rounded-full bg-white/70" />{tag}</span>
-      <div className="grid gap-2">
-        <h3 className="headline text-4xl sm:text-5xl">{title}</h3>
-        <p className="text-muted">{line}</p>
-      </div>
-      <OneLiner command={command} />
-      <ul className="grid gap-2.5 text-[0.9375rem] text-ink">
-        {points.map((p) => (
-          <li key={p} className="flex items-center gap-3">
-            <span className="grid h-4 w-4 shrink-0 place-items-center rounded border border-white/15 bg-white/[0.05]">
-              <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2.5 6.2l2.2 2.2 4.8-5" /></svg>
-            </span>
-            {p}
-          </li>
-        ))}
-      </ul>
-      <a href={href} className="btn-ghost justify-self-start">{cta}</a>
-    </div>
   );
 }
