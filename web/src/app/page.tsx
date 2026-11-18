@@ -38,7 +38,27 @@ export default function Home() {
         <Examples />
       </section>
 
-      <a href={DOCS} className="arrow-link justify-self-center text-base">--&gt; docs &lt;--</a>
+      <section className="card mx-auto grid w-full max-w-3xl gap-6 bg-surface/80 p-6 backdrop-blur sm:p-8">
+        <div className="grid gap-2">
+          <h2 className="font-pixel text-3xl text-ink">check out the documentation</h2>
+          <p className="text-base text-muted">every endpoint, the cli, connecting agents, and how the catalog is built.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            ["quickstart", "your first lookup in one line", "/quickstart"],
+            ["identify a record", "barcode → album → exact pressing", "/guides/identify-a-record"],
+            ["connect an agent", "the mcp server and its tools", "/guides/agents"],
+            ["api reference", "every endpoint and field", "/api-reference/introduction"],
+          ].map(([title, line, path]) => (
+            <a key={path} href={`${DOCS}${path}`}
+               className="group grid gap-1 rounded-md border border-line px-4 py-3 transition hover:border-faint">
+              <span className="font-mono text-sm text-ink">{title} <span className="text-faint transition group-hover:text-ink">→</span></span>
+              <span className="text-[13px] text-muted">{line}</span>
+            </a>
+          ))}
+        </div>
+        <a href={DOCS} className="arrow-link justify-self-start">--&gt; open the docs &lt;--</a>
+      </section>
     </div>
   );
 }

@@ -30,6 +30,7 @@ export function Examples() {
   const [error, setError] = useState<Partial<Record<Key, string>>>({});
   const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
   const requested = useRef<Set<Key>>(new Set());
+  const [scrolled, setScrolled] = useState(false);
 
   const request = useCallback(async (key: Key) => {
     requested.current.add(key);
@@ -56,17 +57,22 @@ export function Examples() {
           if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
         }
       },
-      { rootMargin: "-45% 0px -45% 0px" },
+      { rootMargin: "-30% 0px -60% 0px" },
     );
     stepRefs.current.forEach((el) => el && io.observe(el));
     return () => io.disconnect();
   }, []);
 
-  // Live request the first time a step becomes active.
+  // Nothing loads when the page opens; after the visitor scrolls, each step requests once when active.
+  useEffect(() => {
+    const onScroll = () => { if (window.scrollY > 40) setScrolled(true); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   useEffect(() => {
     const key = STEPS[active].key;
-    if (!requested.current.has(key)) void request(key);
-  }, [active, request]);
+    if (scrolled && !requested.current.has(key)) void request(key);
+  }, [active, scrolled, request]);
 
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] md:gap-12">
@@ -76,7 +82,7 @@ export function Examples() {
             key={step.key}
             ref={(el) => { stepRefs.current[i] = el; }}
             data-index={i}
-            className="flex flex-col justify-center gap-4 py-10 md:min-h-[75vh]"
+            className="flex flex-col gap-4 pb-10 md:min-h-[42vh] md:pb-0 md:last:min-h-[30vh]"
           >
             <span className="font-mono text-xs text-faint">0{i + 1} / 0{STEPS.length}</span>
             <h3 className={`font-pixel text-3xl transition-colors duration-300 sm:text-4xl ${i === active ? "text-ink" : "text-faint"}`}>
@@ -92,7 +98,7 @@ export function Examples() {
         ))}
       </div>
       <div className="hidden md:block">
-        <div className="sticky top-0 flex h-screen items-center">
+        <div className="sticky top-24">
           <div key={STEPS[active].key} className="w-full motion-safe:animate-[fadein_300ms_ease-out]">
             <Panel step={STEPS[active]} live={live[STEPS[active].key]} />
           </div>
@@ -134,7 +140,8 @@ function Panel({ step, live }: { step: Step; live?: Live }) {
         → <span className="text-ink">{step.build}</span>
       </div>
       <div className="min-h-[220px] p-4">
-        {usable ? <Rendered kind={step.key} body={body} /> : <p className="font-mono text-[13px] text-faint">loading the live response…</p>}
+        {usable ? <Rendered kind={step.key} body={body} />
+          : <p className="font-mono text-[13px] text-faint">{live ? "" : "scroll, or press request, to call the live api."}</p>}
       </div>
       <details className="border-t border-line">
         <summary className="cursor-pointer px-4 py-2.5 font-mono text-[12px] text-muted hover:text-ink">json</summary>

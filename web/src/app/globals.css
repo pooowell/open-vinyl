@@ -52,3 +52,22 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @utility card { @apply rounded-lg border border-line bg-surface; }
 
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Background: a huge, faint record turning under a lamp. Grooves are static rings; the sheen
+   (a conic gradient) rotates. Masked to fade out at the edges. Off with reduced motion. */
+.vinyl-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.vinyl-bg::before, .vinyl-bg::after {
+  content: ""; position: absolute; left: 50%; top: 38%; width: 160vmax; height: 160vmax;
+  translate: -50% -50%; border-radius: 9999px;
+  mask-image: radial-gradient(circle, #000 18%, transparent 62%);
+}
+.vinyl-bg::before {
+  background: repeating-radial-gradient(circle, rgba(255,255,255,0.045) 0 1px, transparent 1px 7px);
+}
+.vinyl-bg::after {
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.07) 30deg, transparent 70deg,
+                             transparent 180deg, rgba(255,255,255,0.05) 210deg, transparent 250deg);
+  animation: spin 24s linear infinite;
+}
+@keyframes spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .vinyl-bg::after { animation: none; } }
