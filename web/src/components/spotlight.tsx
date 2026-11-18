@@ -1,3 +1,4 @@
+import Image from "next/image";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
 import { Reveal } from "./reveal";
@@ -20,9 +21,11 @@ export function Spotlight() {
   return (
     <Reveal className="panel grid grid-cols-[minmax(0,1fr)] items-center gap-12 overflow-hidden p-7 sm:p-12 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       <div className="grid min-w-0 content-start gap-6">
-        <span className="pill justify-self-start"><span className="h-1.5 w-1.5 rounded-full bg-white/70" />Built on Open Vinyl</span>
-        <div className="grid gap-3">
-          <h3 className="headline text-4xl sm:text-5xl">Vinyl Destination</h3>
+        <div className="grid gap-5">
+          <h3>
+            <Image src="/vinyl-destination-logo.png" alt="Vinyl Destination" width={1460} height={844}
+                   className="h-24 w-auto sm:h-28" />
+          </h3>
           <p className="max-w-md text-lg text-muted">Scan your records, keep your collection, and compare it with friends.</p>
         </div>
         <ol className="grid gap-3 text-[0.9375rem] text-ink">

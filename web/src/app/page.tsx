@@ -38,10 +38,6 @@ export default function Home() {
       <section className="relative isolate grid min-h-[88svh] grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-10 text-center sm:px-8">
         <VinylBackground />
         <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7">
-          <span className="pill">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white shadow-[0_0_8px_white]" />
-            8.1M vinyl pressings indexed
-          </span>
           <h1 className="headline text-[3.25rem] sm:text-7xl lg:text-8xl">
             <span className="block">The free vinyl</span>
             <span className="fade-text block pb-2">record API.</span>

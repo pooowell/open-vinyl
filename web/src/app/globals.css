@@ -56,7 +56,6 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition; }
 @utility btn-primary { @apply btn bg-white text-black shadow-[0_0_28px_rgba(255,255,255,0.18)] hover:shadow-[0_0_36px_rgba(255,255,255,0.32)]; }
 @utility btn-ghost { @apply btn border border-white/10 bg-white/[0.04] text-ink hover:bg-white/[0.09]; }
-@utility pill { @apply inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-muted; }
 @utility panel { @apply rounded-2xl border border-white/[0.08] bg-[#09090b]/90; }
 @utility headline { @apply font-medium leading-[1.02] tracking-[-0.04em] text-ink; }
 @utility fade-text { @apply bg-gradient-to-b from-white via-neutral-300 to-neutral-600 bg-clip-text text-transparent; }
