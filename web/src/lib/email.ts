@@ -17,5 +17,9 @@ export async function sendLoginEmail(to: string, link: string): Promise<void> {
       text: `Sign in to Open Vinyl to manage your API keys:\n\n${link}\n\nThe link works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.`,
     }),
   });
-  if (!res.ok) throw new Error(`email send failed: ${res.status}`);
+  if (!res.ok) {
+    // Details stay in the server log; the person signing in gets a plain message.
+    console.error(`[openvinyl.dev] Resend refused the sign-in email: ${res.status} ${await res.text()}`);
+    throw new Error("We couldn't send the sign-in email just now. Please try again in a few minutes.");
+  }
 }
