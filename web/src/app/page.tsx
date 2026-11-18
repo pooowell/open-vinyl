@@ -1,6 +1,7 @@
 import { Examples } from "@/components/examples";
 import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
+import { Stats } from "@/components/stats";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
 
@@ -36,6 +37,10 @@ export default function Home() {
 
       <section>
         <Examples />
+      </section>
+
+      <section aria-label="The catalog in numbers" className="py-16">
+        <Stats />
       </section>
 
       <Reveal className="card mx-auto grid w-full max-w-4xl justify-items-center gap-8 bg-surface/80 p-6 text-center backdrop-blur sm:p-10">

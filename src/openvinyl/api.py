@@ -742,7 +742,7 @@ def contribution(sid: int) -> dict[str, Any]:
         return _submission(conn, sid)
 
 
-@app.get("/v1/contributions", tags=["Contributions"], summary='List the review queue',
+@app.get("/v1/contributions", tags=["Contributions"], summary='List the review queue', include_in_schema=False,
           description='Submissions by status (default `pending`), most corroborated first. Open for now; reviewers will need auth.')
 def review_queue(status: str = "pending", release_id: int | None = None,
                  limit: int = Query(50, le=500)) -> dict[str, Any]:

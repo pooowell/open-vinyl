@@ -60,11 +60,3 @@ curl -X POST "https://api.openvinyl.dev/v1/contributions" \
 | `source_values` | What the sources have for this catalog number or runout |
 | `same_runout_on_n_pressings` | How many pressings share this exact runout |
 | `derived_value` | The derived value for this field, and whether the submission agrees |
-
-## Review
-
-`GET /v1/contributions` lists pending submissions, most corroborated first: a value sent by several different submitters rises to the top. Accepted contributions will become their own layer in the catalog build, after source data and derived values, so a new dump never wipes them out.
-
-<Note>
-The review endpoints are open in this version. Reviewer authentication, and how accepted values join the catalog, come later.
-</Note>

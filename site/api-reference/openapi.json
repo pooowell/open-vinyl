@@ -622,14 +622,14 @@
         "description": "Submit a missing or corrected value for a pressing or album. It is stored for review and does not change the catalog.\n\nSend facts from a photo in `evidence` (for example `barcode_decoded`), never the photo. Automatic checks run on submit (barcode check digit, whether the value is already known, agreement with derived values) and are returned in `checks`.",
         "operationId": "contribute_v1_contributions_post",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Contribution"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "201": {
@@ -637,80 +637,9 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "additionalProperties": true,
+                  "type": "object",
                   "title": "Response Contribute V1 Contributions Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Contributions"
-        ],
-        "summary": "List the review queue",
-        "description": "Submissions by status (default `pending`), most corroborated first. Open for now; reviewers will need auth.",
-        "operationId": "review_queue_v1_contributions_get",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "default": "pending",
-              "title": "Status"
-            }
-          },
-          {
-            "name": "release_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Release Id"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 500,
-              "default": 50,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Review Queue V1 Contributions Get"
                 }
               }
             }
