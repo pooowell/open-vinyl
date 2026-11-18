@@ -121,7 +121,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
         print("Set TARGET_DATABASE_URL to the hosted database (e.g. via `railway run`); it isn't taken as an argument "
               "so the password stays out of shell history.")
         return 2
-    publish.publish(url, args.only, log=lambda m: print(m, flush=True))
+    publish.publish(url, args.only, log=lambda m: print(m, flush=True), resume=args.resume)
     return 0
 
 
@@ -182,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     ks.set_defaults(func=cmd_keys)
     pb = sub.add_parser("publish", help="copy the tables the API serves to the hosted database (TARGET_DATABASE_URL)")
     pb.add_argument("--only", nargs="+", help="publish just these tables, e.g. catalog.album derived.pressing_value")
+    pb.add_argument("--resume", action="store_true", help="keep loaded data; skip key ranges already on the target")
     pb.set_defaults(func=cmd_publish)
     oa = sub.add_parser("openapi", help="write the OpenAPI spec for the docs site")
     oa.add_argument("--out", default="site/api-reference/openapi.json")

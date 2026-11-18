@@ -87,8 +87,8 @@ def _pg_env(url: str) -> dict[str, str]:
     return env
 
 
-CHUNK_ROWS = 100_000
-RETRIES = 6
+CHUNK_ROWS = 20_000
+RETRIES = 10
 
 
 def _chunk_key(conn: psycopg.Connection, table: str) -> str:
@@ -101,7 +101,7 @@ def _chunk_key(conn: psycopg.Connection, table: str) -> str:
 
 
 def _copy_in_chunks(target_url: str, table: str, select: str, col_list: str, where: str | None,
-                    log: Callable[[str], None]) -> int:
+                    log: Callable[[str], None], resume: bool = False) -> int:
     """Copy a table in key ranges of ~CHUNK_ROWS rows, each its own transaction, retrying failed ranges.
 
     A long single COPY over the internet failed with corrupted bytes ("bad record mac" under TLS). A
@@ -120,6 +120,12 @@ def _copy_in_chunks(target_url: str, table: str, select: str, col_list: str, whe
         hi = bounds[i + 1] if i + 1 < len(bounds) else None
         rng = f'"{key}" >= {_lit(lo)}' + (f' and "{key}" < {_lit(hi)}' if hi is not None else "")
         query = f"select {select} from {table} where {rng}" + (f" and ({where})" if where else "")
+        if resume:
+            with psycopg.connect(target_url) as t:
+                done = t.execute(f"select count(*) from {table} where {rng}").fetchone()[0]
+            if done:
+                total += done
+                continue
         for attempt in range(1, RETRIES + 1):
             try:
                 total += _pipe(target_url, f"copy ({query}) to stdout", f"copy {table} ({col_list}) from stdin")
@@ -182,7 +188,9 @@ def _xref_as_table(local: psycopg.Connection, target: psycopg.Connection, log: C
     log("publish: musicbrainz.discogs_xref is a table on the target (its source URL tables aren't published)")
 
 
-def publish(target_url: str, only: list[str] | None = None, log: Callable[[str], None] = print) -> None:
+def publish(target_url: str, only: list[str] | None = None, log: Callable[[str], None] = print,
+            resume: bool = False) -> None:
+    """resume=True keeps what's on the target and skips key ranges already loaded."""
     started = time.monotonic()
     with db.connect() as local, psycopg.connect(target_url) as target:
         applied = db.migrate(target)
@@ -193,8 +201,9 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
         tables = [t for t in TABLES if not only or t[0] in only]
         names = ", ".join(t[0] for t in tables)
         # One truncate up front, so foreign keys between published tables are satisfied in load order.
-        target.execute(f"truncate {names} cascade")
-        target.commit()
+        if not resume:
+            target.execute(f"truncate {names} cascade")
+            target.commit()
 
         target.close()  # tables can take an hour each; use fresh connections instead of one idle one
 
@@ -214,7 +223,7 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
                 t.commit()
 
             col_list = ", ".join(f'"{c}"' for c in cols)
-            rows = _copy_in_chunks(target_url, table, select or col_list, col_list, where, log)
+            rows = _copy_in_chunks(target_url, table, select or col_list, col_list, where, log, resume)
 
             with psycopg.connect(target_url) as t:
                 for _, ddl in index_defs:
