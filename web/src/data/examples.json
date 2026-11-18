@@ -1,6 +1,6 @@
 {
  "search": {
-  "request": "GET /v1/albums?q=radiohead",
+  "request": "GET /v1/albums?q=radiohead&limit=6",
   "response": {
    "query": "radiohead",
    "count": 6,

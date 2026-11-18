@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://openvinyl.dev"),
   title: { default: "Open Vinyl: Free Vinyl Record API and Barcode Lookup", template: "%s · Open Vinyl" },
   description:
-    "Free vinyl record API. Look up any vinyl record by barcode, catalog number or artist across 8.1 million pressings. No sign-up. REST, MCP server for AI agents, and a CLI.",
+    "Free vinyl record API. Look up any vinyl record by barcode, catalog number or artist across 8.1 million pressings. REST, MCP server for AI agents, and a CLI.",
   keywords: ["vinyl record api", "vinyl barcode lookup", "record collection api", "discogs data", "music catalog api",
              "vinyl pressings", "mcp server"],
   alternates: { canonical: "/" },
@@ -19,10 +19,10 @@ export const metadata: Metadata = {
     url: "https://openvinyl.dev",
     siteName: "Open Vinyl",
     title: "Open Vinyl: Free Vinyl Record API",
-    description: "Look up any vinyl record by barcode, catalog number or artist. No sign-up. REST, MCP and CLI.",
+    description: "Look up any vinyl record by barcode, catalog number or artist. REST, MCP and CLI.",
   },
   twitter: { card: "summary", title: "Open Vinyl: Free Vinyl Record API",
-             description: "Look up any vinyl record by barcode, catalog number or artist. No sign-up." },
+             description: "Look up any vinyl record by barcode, catalog number or artist." },
 };
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         <footer className="border-t border-line">
           <p className="mx-auto max-w-5xl px-4 py-6 text-center font-mono text-xs text-faint">
-            © 2026 open vinyl · data from discogs, musicbrainz and wikidata (cc0)
+            © 2026 open vinyl · <Link href="/terms" className="hover:text-ink">terms</Link>
           </p>
         </footer>
       </body>

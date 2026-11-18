@@ -31,6 +31,7 @@ from typing import Any
 
 import psycopg
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
@@ -96,6 +97,19 @@ async def rate_limit(request: Request, call_next):
     response = await call_next(request)
     response.headers.update(decision.headers)
     return response
+
+
+# Browsers may call the API from any site: it's open, read-only for GETs, and limited per visitor IP.
+# Added after rate_limit so it wraps it, and 429s carry CORS headers too.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["Authorization", "X-API-Key"],
+    expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Daily-Limit",
+                    "X-RateLimit-Daily-Remaining", "Retry-After"],
+    max_age=86400,
+)
 
 
 def _openapi() -> dict[str, Any]:

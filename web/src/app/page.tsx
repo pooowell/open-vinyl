@@ -9,7 +9,7 @@ const JSON_LD = {
   "@type": "WebAPI",
   name: "Open Vinyl API",
   description:
-    "Free vinyl record API. Look up vinyl records by barcode, catalog number, runout or artist across 8.1 million pressings. No sign-up.",
+    "Free vinyl record API. Look up vinyl records by barcode, catalog number, runout or artist across 8.1 million pressings.",
   url: "https://openvinyl.dev",
   documentation: "https://docs.openvinyl.dev",
   provider: { "@type": "Organization", name: "Open Vinyl", url: "https://openvinyl.dev" },
@@ -25,7 +25,7 @@ export default function Home() {
         <p aria-hidden="true" className="font-pixel text-5xl leading-none text-ink sm:text-7xl">open vinyl</p>
         <h1 className="text-lg font-normal text-ink">the free vinyl record api.</h1>
         <p className="max-w-md text-base leading-relaxed text-muted">
-          look up any record by barcode, catalog number or artist. 8.1 million pressings. no sign-up, no key.
+          look up any record by barcode, catalog number or artist. 8.1 million pressings.
         </p>
       </section>
 

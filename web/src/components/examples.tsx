@@ -12,12 +12,38 @@ const EXAMPLES = [
   { key: "barcode", label: "barcode", build: "which pressing is it?" },
   { key: "pressing", label: "pressing", build: "a record page" },
 ] as const;
+type Key = (typeof EXAMPLES)[number]["key"];
 
-/** Real API responses (captured from the API) next to what an app can render from them. */
+const API = process.env.NEXT_PUBLIC_API_URL ?? "https://api.openvinyl.dev";
+
+type Live = { body: unknown; status: number; ms: number; remaining: string | null };
+
+/** Saved API responses next to what an app can render from them; "request" fetches the live one. */
 export function Examples() {
-  const [active, setActive] = useState<(typeof EXAMPLES)[number]["key"]>("search");
+  const [active, setActive] = useState<Key>("search");
+  const [live, setLive] = useState<Partial<Record<Key, Live>>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ex = data[active];
   const meta = EXAMPLES.find((e) => e.key === active)!;
+  const current = live[active];
+  const body = (current?.body ?? ex.response) as Record<string, unknown>;
+
+  async function request() {
+    setLoading(true);
+    setError(null);
+    const started = performance.now();
+    try {
+      const res = await fetch(API + ex.request.replace(/^GET /, ""));
+      const json = await res.json();
+      setLive((l) => ({ ...l, [active]: { body: json, status: res.status, ms: Math.round(performance.now() - started),
+                                          remaining: res.headers.get("X-RateLimit-Remaining") } }));
+    } catch {
+      setError("couldn't reach the api. try again in a moment.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <div className="grid gap-4">
@@ -27,7 +53,7 @@ export function Examples() {
             key={e.key}
             role="tab"
             aria-selected={e.key === active}
-            onClick={() => setActive(e.key)}
+            onClick={() => { setActive(e.key); setError(null); }}
             className={`rounded-md px-3 py-1.5 font-mono text-sm transition ${
               e.key === active ? "bg-ink text-bg" : "text-muted hover:text-ink"
             }`}
@@ -39,9 +65,24 @@ export function Examples() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="card flex min-w-0 flex-col">
-          <div className="border-b border-line px-4 py-3 font-mono text-[13px] text-ink">{ex.request}</div>
+          <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] font-mono text-[13px] text-ink">{ex.request}</code>
+            <button
+              onClick={request}
+              disabled={loading}
+              className="shrink-0 rounded-md border border-line px-3 py-1 font-mono text-xs text-ink transition hover:border-faint"
+            >
+              {loading ? "…" : "request"}
+            </button>
+          </div>
+          <div className="border-b border-line px-4 py-1.5 font-mono text-[11px] text-faint">
+            {error ? <span className="text-warn">{error}</span>
+              : current ? <span><span className={current.status < 300 ? "text-good" : "text-warn"}>{current.status}</span> · {current.ms} ms
+                  {current.remaining !== null && <> · {current.remaining} requests left this minute</>}</span>
+              : "saved response · press request to call the live api"}
+          </div>
           <pre className="max-h-[420px] min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] p-4 font-mono text-[12px] leading-relaxed text-muted">
-            {JSON.stringify(ex.response, null, 2)}
+            {JSON.stringify(body, null, 2)}
           </pre>
         </div>
         <div className="card min-w-0">
@@ -49,14 +90,26 @@ export function Examples() {
             → <span className="text-ink">{meta.build}</span>
           </div>
           <div className="p-4">
-            {active === "search" && <Rows albums={data.search.response.albums as Album[]} />}
-            {active === "barcode" && <WhichPressing album={data.barcode.response.albums[0] as Album & { pressings: { matched: number; items: Pressing[] } }} />}
-            {active === "pressing" && <RecordPage p={data.pressing.response} />}
+            <Rendered kind={active} body={body} />
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+function Rendered({ kind, body }: { kind: Key; body: Record<string, unknown> }) {
+  const empty = <p className="font-mono text-[13px] text-faint">nothing came back for this request.</p>;
+  if ("detail" in body) return <p className="font-mono text-[13px] text-warn">{String(body.detail)}</p>;
+  if (kind === "search") {
+    const albums = (body.albums ?? []) as Album[];
+    return albums.length ? <Rows albums={albums} /> : empty;
+  }
+  if (kind === "barcode") {
+    const album = ((body.albums ?? []) as (Album & { pressings: { matched: number; items: Pressing[] } })[])[0];
+    return album ? <WhichPressing album={album} /> : empty;
+  }
+  return body.title ? <RecordPage p={body as unknown as RecordData} /> : empty;
 }
 
 function Cover({ src, alt, size }: { src: string | null; alt: string; size: string }) {
@@ -111,11 +164,13 @@ function WhichPressing({ album }: { album: Album & { pressings: { matched: numbe
   );
 }
 
-function RecordPage({ p }: { p: typeof data.pressing.response }) {
+type RecordData = typeof data.pressing.response;
+
+function RecordPage({ p }: { p: RecordData }) {
   return (
     <div className="grid gap-4">
       <div className="flex items-center gap-4">
-        <Cover src={p.album.cover} alt={p.title} size="h-20 w-20" />
+        <Cover src={p.album?.cover ?? null} alt={p.title} size="h-20 w-20" />
         <div className="min-w-0">
           <p className="text-[15px] text-ink">{p.title}</p>
           <p className="text-[13px] text-muted">{p.artist}</p>
@@ -125,7 +180,7 @@ function RecordPage({ p }: { p: typeof data.pressing.response }) {
         </div>
       </div>
       <ol className="grid gap-1">
-        {p.tracklist.map((t) => (
+        {(p.tracklist ?? []).map((t) => (
           <li key={`${t.position}-${t.title}`} className="flex gap-3 text-[13px]">
             <span className="w-6 shrink-0 font-mono text-faint">{t.position}</span>
             <span className="min-w-0 flex-1 truncate text-ink">{t.title}</span>
@@ -133,7 +188,7 @@ function RecordPage({ p }: { p: typeof data.pressing.response }) {
           </li>
         ))}
       </ol>
-      {p.identifiers.runouts[0] && (
+      {p.identifiers?.runouts?.[0] && (
         <p className="font-mono text-[12px] text-faint">runout: {p.identifiers.runouts[0].value}</p>
       )}
     </div>
