@@ -1,0 +1,10 @@
+data
+.venv
+web
+site
+docs
+eval
+**/node_modules
+**/.next
+.env
+.env.local

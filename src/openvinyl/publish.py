@@ -26,7 +26,9 @@ import psycopg
 
 from openvinyl import db
 
-MB_IDS = """(select mb_id from musicbrainz.discogs_xref where mb_entity = 'release' and discogs_entity = 'release'
+# MusicBrainz releases the API can reach: linked to a Discogs *vinyl* pressing, or used for cover matching.
+MB_IDS = """(select x.mb_id from musicbrainz.discogs_xref x join catalog.pressing p on p.release_id = x.discogs_id
+              where x.mb_entity = 'release' and x.discogs_entity = 'release'
              union select mb_release_id from cover.embedding)"""
 
 # (table, select clause override or None for all non-generated columns, where clause or None)
@@ -44,9 +46,10 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("musicbrainz.release_packaging", None, None),
     ("musicbrainz.discogs_xref", None, None),
     ("musicbrainz.release", None, f"id in {MB_IDS}"),
+    # One union (not OR'd subqueries) so Postgres can hash it; the OR form took 15+ minutes.
     ("musicbrainz.release_group", None,
-     f"id in (select release_group from musicbrainz.release where id in {MB_IDS}) "
-     "or gid in (select mb_release_group from catalog.album where mb_release_group is not null)"),
+     f"id in (select release_group from musicbrainz.release where id in {MB_IDS} "
+     "union select rg.id from musicbrainz.release_group rg join catalog.album a on a.mb_release_group = rg.gid)"),
     ("cover_art_archive.art_type", None, None),
     ("cover_art_archive.cover_art", None, f"release in {MB_IDS}"),
     ("cover_art_archive.cover_art_type", None,
