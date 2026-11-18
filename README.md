@@ -9,6 +9,8 @@ An open catalog of vinyl albums and pressings, built from open data (Discogs, Mu
 
 Documentation: [`site/`](site/) (Mintlify). Preview it with `cd site && npx mint dev`.
 
+App: [`app/`](app/) is **Vinyl Destination**, a Next.js app built on the API. Sign in with an email link, scan barcodes to build your collection, then share it and compare with friends. See [app/README.md](app/README.md).
+
 ## Quickstart
 
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), PostgreSQL 16 with `pg_trgm` (and [pgvector](https://github.com/pgvector/pgvector) for cover photos).
@@ -51,6 +53,7 @@ curl "http://127.0.0.1:8000/v1/albums?barcode=889854626310"
 | `src/openvinyl/` | Python package: loaders, catalog build, derivation, API, CLI |
 | `src/openvinyl/sql/` | Catalog build, derived fields and audit SQL |
 | `db/migrations/` | Numbered SQL migrations, applied in order |
+| `app/` | Vinyl Destination: the collection app (Next.js) |
 | `site/` | Mintlify documentation, including the API reference |
 | `docs/` | Design doc, data audit, field decisions |
 | `eval/` | Search evaluations (`uv run python eval/codes.py 2001 300`) |
@@ -65,6 +68,7 @@ curl "http://127.0.0.1:8000/v1/albums?barcode=889854626310"
 | `catalog` | Albums and pressings built from the sources |
 | `derived` | Derived values, rules and per-build metrics |
 | `contrib` | User submissions awaiting review |
+| `app` | Vinyl Destination accounts, sessions, collections and friends |
 | `ops` | Ingest runs and migration history |
 | `audit` | Coverage flags per pressing (built by `sql/audit.sql`) |
 
