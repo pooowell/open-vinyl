@@ -1,5 +1,6 @@
 import { Examples } from "@/components/examples";
 import { GetStarted } from "@/components/get-started";
+import { Reveal } from "@/components/reveal";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
 
@@ -37,12 +38,12 @@ export default function Home() {
         <Examples />
       </section>
 
-      <section className="card mx-auto grid w-full max-w-4xl gap-8 bg-surface/80 p-6 backdrop-blur sm:p-10">
-        <div className="grid gap-2">
+      <Reveal className="card mx-auto grid w-full max-w-4xl justify-items-center gap-8 bg-surface/80 p-6 text-center backdrop-blur sm:p-10">
+        <div className="grid justify-items-center gap-2">
           <h2 className="font-pixel text-3xl text-ink sm:text-5xl">check out the documentation</h2>
           <p className="text-base text-muted sm:text-lg">every endpoint, the cli, connecting agents, and how the catalog is built.</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid w-full gap-3 text-left sm:grid-cols-2">
           {[
             ["quickstart", "your first lookup in one line", "/quickstart"],
             ["identify a record", "barcode → album → exact pressing", "/guides/identify-a-record"],
@@ -56,8 +57,8 @@ export default function Home() {
             </a>
           ))}
         </div>
-        <a href={DOCS} className="arrow-link justify-self-start text-base">--&gt; open the docs &lt;--</a>
-      </section>
+        <a href={DOCS} className="arrow-link text-base">--&gt; open the docs &lt;--</a>
+      </Reveal>
     </div>
   );
 }

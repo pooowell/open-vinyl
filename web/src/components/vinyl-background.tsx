@@ -5,26 +5,75 @@ import {
 } from "motion/react";
 import { useRef } from "react";
 
-const IDLE_DEG_PER_SEC = 5;    // slow spin while the page sits still
+const IDLE_DEG_PER_SEC = 6;    // slow spin while the page sits still
 const SCROLL_DEG_PER_PX = 0.3; // scrolling turns the records, like a hand on the platter
 
 /**
- * Records of different sizes scattered over the whole background. Positions are fixed (no randomness, so
- * the server and browser render the same thing). x/y are the centre in % of the screen, size in vmax,
- * speed multiplies the shared spin (negative turns the other way), start offsets the label.
+ * Records scattered over the whole background, none touching. Drawn in one SVG (1600×1000, cropped to
+ * fill the screen) so the spacing holds at any screen shape. Each entry: [x, y, radius, speed, start];
+ * speed multiplies the shared spin (negative turns the other way). Fixed values, generated once, so the
+ * server and the browser render the same thing.
  */
-const RECORDS = [
-  { x: 50, y: 34, size: 62, speed: 1, start: 0 },
-  { x: 6, y: 10, size: 30, speed: -1.3, start: 40 },
-  { x: 93, y: 16, size: 22, speed: 1.6, start: 200 },
-  { x: 14, y: 72, size: 36, speed: 0.8, start: 120 },
-  { x: 88, y: 70, size: 42, speed: -0.9, start: 300 },
-  { x: 33, y: 100, size: 18, speed: 2, start: 80 },
-  { x: 70, y: 98, size: 26, speed: -1.5, start: 250 },
-  { x: 76, y: 44, size: 12, speed: 2.4, start: 10 },
-  { x: 26, y: 40, size: 10, speed: -2.2, start: 170 },
-  { x: 58, y: 6, size: 9, speed: 2.8, start: 60 },
-] as const;
+const RECORDS: readonly (readonly [number, number, number, number, number])[] = [
+  [497, 109, 150, -0.72, 274],
+  [108, 591, 130, -0.66, 222],
+  [887, 17, 120, -2.12, 322],
+  [1015, 987, 110, 0.68, 113],
+  [40, 886, 95, 1.27, 276],
+  [159, 294, 95, -0.76, 292],
+  [1033, 363, 95, -1.5, 316],
+  [680, 302, 80, 1.18, 127],
+  [1290, 712, 80, -0.73, 153],
+  [1599, 94, 80, 0.86, 175],
+  [1425, 302, 80, 1.55, 296],
+  [1294, 41, 80, -2.11, 242],
+  [1126, 42, 65, 1.64, 348],
+  [611, 677, 65, -2.11, 181],
+  [252, 97, 65, -0.95, 147],
+  [620, 891, 65, -0.87, 205],
+  [1327, 883, 65, 1.73, 183],
+  [1544, 663, 65, -1.33, 348],
+  [61, -26, 65, -1.46, 186],
+  [1589, 479, 65, 0.74, 52],
+  [765, 700, 50, -0.93, 270],
+  [469, 649, 50, -1.71, 133],
+  [830, 925, 50, 1.84, 272],
+  [868, 503, 50, -1.58, 99],
+  [1193, 216, 50, 1.17, 14],
+  [1603, 802, 50, 1.01, 354],
+  [1056, 616, 50, 1.65, 179],
+  [329, 501, 50, 1.01, 214],
+  [978, 787, 50, -0.88, 242],
+  [1446, 46, 50, 1.58, 258],
+  [973, 190, 38, 1.32, 273],
+  [1301, 508, 38, -1.72, 132],
+  [1489, 905, 38, -1.94, 70],
+  [350, 713, 38, 1.14, 100],
+  [611, 518, 38, 1.42, 32],
+  [357, 888, 38, -1.02, 20],
+  [440, 809, 38, -1.28, 37],
+  [1565, 255, 38, -0.92, 159],
+  [1295, 1010, 38, -0.62, 258],
+  [380, 287, 38, 0.9, 137],
+  [1553, 987, 38, 0.99, 158],
+  [238, 905, 38, 1.82, 253],
+  [36, 122, 38, 2.14, 192],
+  [1099, 775, 38, -0.72, 75],
+  [452, 465, 28, -2.19, 281],
+  [312, 989, 28, 0.63, 234],
+  [526, 321, 28, 1.94, 61],
+  [683, 18, 28, 2.06, 283],
+  [880, 724, 28, -2.09, 210],
+  [1188, 987, 28, 1.25, 122],
+  [1459, 497, 28, -1.32, 170],
+  [1428, 755, 28, 1.21, 268],
+  [1209, 498, 28, 0.8, 257],
+  [847, 797, 28, -0.75, 127],
+  [748, 448, 28, -0.96, 77],
+  [731, 553, 28, -0.6, 64],
+  [537, 419, 28, 0.92, 149],
+  [293, 217, 28, 2.06, 28]
+];
 
 export function VinylBackground() {
   const reduce = useReducedMotion();
@@ -41,40 +90,30 @@ export function VinylBackground() {
 
   return (
     <div className="vinyl-bg" aria-hidden="true">
-      {RECORDS.map((r, i) => <Record key={i} {...r} turn={turn} />)}
+      <svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" className="h-full w-full">
+        {RECORDS.map(([x, y, r, speed, start], i) => (
+          <Record key={i} x={x} y={y} r={r} speed={speed} start={start} turn={turn} />
+        ))}
+      </svg>
     </div>
   );
 }
 
-function Record({ x, y, size, speed, start, turn }:
-  { x: number; y: number; size: number; speed: number; start: number; turn: MotionValue<number> }) {
+/** A simple record: disc, a few grooves, label, spindle, and one notch on the label so the turn shows. */
+function Record({ x, y, r, speed, start, turn }:
+  { x: number; y: number; r: number; speed: number; start: number; turn: MotionValue<number> }) {
   const rotate = useTransform(turn, (t) => start + t * speed);
   return (
-    <div className="vinyl-disc" style={{ left: `${x}%`, top: `${y}%`, width: `${size}vmax` }}>
-      <motion.div className="vinyl-spin" style={{ rotate }}>
-        <div className="vinyl-grooves" />
-        <svg viewBox="0 0 1000 1000" className="absolute inset-0 h-full w-full">
-          <defs>
-            <path id="ov-label-path" d="M 500 500 m -128 0 a 128 128 0 1 1 256 0 a 128 128 0 1 1 -256 0" />
-          </defs>
-          {/* gaps between tracks */}
-          {[455, 405, 372, 330, 290, 262].map((g) => (
-            <circle key={g} cx="500" cy="500" r={g} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="3" />
-          ))}
-          <circle cx="500" cy="500" r="200" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
-          {/* label */}
-          <circle cx="500" cy="500" r="165" fill="#141414" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-          <circle cx="500" cy="500" r="100" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
-          <text fill="rgba(255,255,255,0.22)" fontSize="15" letterSpacing="3"
-                style={{ fontFamily: "var(--font-geist-mono), monospace" }}>
-            <textPath href="#ov-label-path">OPEN VINYL · SIDE A · 33⅓ RPM · OPEN VINYL · SIDE A · 33⅓ RPM ·</textPath>
-          </text>
-          <text x="500" y="565" textAnchor="middle" fill="rgba(255,255,255,0.16)" fontSize="16" letterSpacing="4"
-                style={{ fontFamily: "var(--font-geist-mono), monospace" }}>OV-001 · STEREO</text>
-          <circle cx="500" cy="500" r="11" fill="#000" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" />
-        </svg>
-      </motion.div>
-      <div className="vinyl-sheen" />
-    </div>
+    <g transform={`translate(${x} ${y})`}>
+      <motion.g style={{ rotate }}>
+        <circle r={r} fill="#0b0b0b" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+        {[0.86, 0.72, 0.58].map((f) => (
+          <circle key={f} r={r * f} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" />
+        ))}
+        <circle r={r * 0.34} fill="#1a1a1a" />
+        <rect x={-r * 0.04} y={-r * 0.3} width={r * 0.08} height={r * 0.12} rx={r * 0.02} fill="rgba(255,255,255,0.28)" />
+        <circle r={Math.max(2, r * 0.05)} fill="#000" />
+      </motion.g>
+    </g>
   );
 }

@@ -60,22 +60,5 @@ button:disabled { opacity: 0.5; cursor: wait; }
 /* Background: a huge, faint record turning under a lamp. Grooves are static rings; the sheen
    (a conic gradient) rotates. Masked to fade out at the edges. Off with reduced motion. */
 .vinyl-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-/* Records scattered over the background (positions in vinyl-background.tsx); the layer is dimmed. */
-.vinyl-bg { opacity: 0.4; }
-.vinyl-disc {
-  position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px;
-  mask-image: radial-gradient(circle, #000 60%, transparent 71%);
-}
-.vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; }
-.vinyl-grooves {
-  position: absolute; inset: 0; border-radius: 9999px;
-  background: repeating-radial-gradient(circle, rgba(255,255,255,0.07) 0 1px, transparent 1px 5px);
-  mask-image: radial-gradient(circle, transparent 20%, #000 20.5%, #000 49%, transparent 49.5%);
-}
-/* Light from above: stays fixed while the disc turns. */
-.vinyl-sheen {
-  position: absolute; inset: 0; border-radius: 9999px; mix-blend-mode: screen;
-  background: conic-gradient(from 20deg, transparent 0deg, rgba(255,255,255,0.10) 25deg, transparent 60deg,
-                             transparent 180deg, rgba(255,255,255,0.07) 205deg, transparent 240deg);
-  mask-image: radial-gradient(circle, transparent 20%, #000 21%, #000 49%, transparent 50%);
-}
+/* Records scattered over the background (drawn in vinyl-background.tsx); the layer is dimmed. */
+.vinyl-bg { opacity: 0.45; }
