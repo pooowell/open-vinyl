@@ -175,7 +175,7 @@ function RecordPage({ p }: { p: RecordData }) {
           <p className="text-[15px] text-ink">{p.title}</p>
           <p className="text-[13px] text-muted">{p.artist}</p>
           <p className="mt-1 font-mono text-[12px] text-faint">
-            {p.country} · {p.released} · {p.label[0]?.name} {p.label[0]?.catno}
+            {[p.country, p.released].filter(Boolean).join(" · ")}
           </p>
         </div>
       </div>
@@ -188,9 +188,6 @@ function RecordPage({ p }: { p: RecordData }) {
           </li>
         ))}
       </ol>
-      {p.identifiers?.runouts?.[0] && (
-        <p className="font-mono text-[12px] text-faint">runout: {p.identifiers.runouts[0].value}</p>
-      )}
     </div>
   );
 }
