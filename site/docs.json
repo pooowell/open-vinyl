@@ -32,6 +32,7 @@
           {
             "group": "Guides",
             "pages": [
+              "guides/agents",
               "guides/identify-a-record",
               "guides/contributions"
             ]

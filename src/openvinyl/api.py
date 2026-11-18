@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from typing import Any
 
 import psycopg
@@ -71,7 +72,8 @@ def _api_key(request: Request) -> str | None:
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     """Every /v1 request: identify the caller, apply the plan's limits, add X-RateLimit-* headers."""
-    if not request.url.path.startswith("/v1/") or request.url.path in OPEN_PATHS:
+    path = request.url.path
+    if not (path.startswith("/v1/") or path == "/mcp" or path.startswith("/mcp/")) or path in OPEN_PATHS:
         return await call_next(request)
     ip = request.client.host if request.client else "unknown"
     decision = limiter.check(_api_key(request), ip)
@@ -762,3 +764,24 @@ def health() -> dict[str, Any]:
                                         (select count(*) from catalog.pressing) as pressings,
                                         (select count(*) from cover.embedding) as covers_indexed""").fetchone()
     return {"status": "ok", **counts, "sources": runs}
+
+
+# ---------------------------------------------------------------- MCP (agents)
+# Mounted last so the REST routes above take precedence. Same keys and limits as /v1 (see rate_limit).
+
+from contextlib import asynccontextmanager  # noqa: E402
+
+from openvinyl import mcp_server  # noqa: E402
+
+mcp = mcp_server.build(sys.modules[__name__])
+app.mount("/", mcp_server.http_app(mcp))
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # A mounted app's own startup doesn't run, so the MCP session manager starts here.
+    async with mcp.session_manager.run():
+        yield
+
+
+app.router.lifespan_context = _lifespan

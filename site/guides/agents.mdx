@@ -1,0 +1,66 @@
+---
+title: "Connect an agent (MCP)"
+description: "Give Claude, Cursor or any MCP client direct access to the vinyl catalog."
+---
+
+Open Vinyl runs an [MCP](https://modelcontextprotocol.io) server at:
+
+```
+https://api.openvinyl.dev/mcp
+```
+
+It uses your normal API key and the same [rate limits](/api-reference/introduction#rate-limits). Each tool returns the same JSON as the matching REST endpoint.
+
+## Install
+
+<CodeGroup>
+```bash Claude Code
+claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp \
+  --header "Authorization: Bearer $OPEN_VINYL_KEY"
+```
+
+```json Claude Desktop / Cursor (mcp.json)
+{
+  "mcpServers": {
+    "open-vinyl": {
+      "type": "http",
+      "url": "https://api.openvinyl.dev/mcp",
+      "headers": { "Authorization": "Bearer ov_live_..." }
+    }
+  }
+}
+```
+
+```bash Any client (raw JSON-RPC)
+curl https://api.openvinyl.dev/mcp \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY" \
+  -H "content-type: application/json" \
+  -H "accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+</CodeGroup>
+
+## Tools
+
+| Tool | Use it for | REST equivalent |
+|---|---|---|
+| `lookup_barcode` | A barcode from the back cover. The most reliable input. | `GET /v1/albums?barcode=` |
+| `search_albums` | Artist and/or title, any order | `GET /v1/albums?q=` |
+| `get_album` | One album's details and links | `GET /v1/albums/{id}` |
+| `list_pressings` | An album's pressings, filtered, with facet counts | `GET /v1/albums/{id}/pressings` |
+| `find_pressings_by_code` | Catalog number, runout etching or barcode | `GET /v1/search` |
+| `get_pressing` | Everything about one pressing | `GET /v1/pressings/{id}` |
+
+The server also sends instructions on how to identify a record (barcode first, then narrow with facets), so agents follow the same flow as [Identify a record](/guides/identify-a-record).
+
+## Try it
+
+Ask your agent:
+
+> What's the album with barcode 0 93624 95217 6, and which pressings share that barcode?
+
+> I have a US Harvest copy of Dark Side of the Moon from 1973. What question would narrow down which pressing it is?
+
+<Note>
+The MCP server is stateless and returns JSON, so it works behind any proxy and with clients that don't keep sessions. Errors (an unknown album, a malformed barcode) come back as tool errors with the API's message.
+</Note>

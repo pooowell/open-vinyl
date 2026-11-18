@@ -1,0 +1,105 @@
+"""Open Vinyl as an MCP server, so agents can look records up directly.
+
+Mounted on the API at /mcp (streamable HTTP, stateless, JSON responses). Each tool calls the same
+function as its REST endpoint and returns the same JSON, so the REST docs describe the results.
+Authentication and rate limits are the API's: send `Authorization: Bearer ov_live_…`.
+
+Connect from Claude Code:
+    claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp \\
+        --header "Authorization: Bearer $OPEN_VINYL_KEY"
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import HTTPException
+from fastapi.encoders import jsonable_encoder
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
+
+INSTRUCTIONS = """Open Vinyl is an open catalog of 8.1M vinyl pressings grouped into 3.9M albums.
+
+How to identify a record:
+1. If there's a barcode (on the back cover), call lookup_barcode. It is the most reliable input.
+2. Otherwise call search_albums with the artist and title.
+3. To find the exact pressing, call list_pressings with filters (country, year, label, format) and
+   use the returned facets to ask the user the question that narrows the list most. Codes read off
+   the record (catalog number, runout etching) go to find_pressings_by_code.
+4. get_pressing returns everything about one pressing, including tracklist and where each value came from.
+
+Album ids look like m10362 (Discogs master), g… (grouped by Open Vinyl) or r… (single version).
+Pressing ids are Discogs release ids."""
+
+
+def build(api: Any) -> MCPServer:
+    """Create the MCP server. `api` is the openvinyl.api module (passed in to avoid a circular import)."""
+    server = MCPServer(name="Open Vinyl", title="Open Vinyl", instructions=INSTRUCTIONS,
+                       website_url="https://openvinyl.dev", version=api.app.version)
+
+    def call(fn, **kwargs) -> dict[str, Any]:
+        try:
+            return jsonable_encoder(fn(**kwargs))
+        except HTTPException as e:  # an API error becomes a tool error (isError) the agent can read
+            raise ToolError(f"{e.status_code}: {e.detail}") from None
+
+    @server.tool(title="Look up a barcode")
+    def lookup_barcode(barcode: str) -> dict[str, Any]:
+        """Find the album for a UPC/EAN barcode printed on a record (spaces and dashes are fine).
+
+        Returns `match` (one_pressing, one_album, several_albums or none) and album cards; each album
+        carries the pressings that have this barcode. 99% of barcodes land on a single album."""
+        return call(api.albums, q=None, barcode=barcode, limit=20)
+
+    @server.tool(title="Search albums")
+    def search_albums(query: str, limit: int = 10) -> dict[str, Any]:
+        """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
+        return call(api.albums, q=query, barcode=None, limit=min(limit, 50))
+
+    @server.tool(title="Get an album")
+    def get_album(album_id: str) -> dict[str, Any]:
+        """One album: title, artist, year, cover, genres, ids in other catalogs and links."""
+        return call(api.album, album_id=album_id)
+
+    @server.tool(title="List an album's pressings")
+    def list_pressings(album_id: str, country: str | None = None, year: int | None = None,
+                       label: str | None = None, format: list[str] | None = None, catno: str | None = None,
+                       limit: int = 25) -> dict[str, Any]:
+        """An album's vinyl pressings, filtered, with facet counts for country, year, label, format and plant.
+
+        Use the facets to decide what to ask the user next. `format` values must all apply (e.g. ["LP", "Reissue"])."""
+        return call(api.album_pressings, album_id=album_id, country=country, year=year, label=label,
+                    format=format or [], plant=None, catno=catno, limit=min(limit, 100), offset=0)
+
+    @server.tool(title="Find pressings by code")
+    def find_pressings_by_code(barcode: str | None = None, catno: str | None = None, runout: str | None = None,
+                               label: str | None = None, country: str | None = None,
+                               year: int | None = None) -> dict[str, Any]:
+        """Codes read off a record (catalog number, any fragment of the runout etching, barcode) to candidate
+        pressings, scored by which fields matched. Add label, country or year to break ties."""
+        return call(api.search, barcode=barcode, catno=catno, runout=runout, label=label, artist=None,
+                    title=None, country=country, year=year, limit=10)
+
+    @server.tool(title="Get a pressing")
+    def get_pressing(release_id: int) -> dict[str, Any]:
+        """Everything about one pressing (a Discogs release id): labels, formats, barcodes, runouts,
+        manufacturing, tracklist, derived values with their rules, and provenance."""
+        return call(api.pressing, release_id=release_id)
+
+    return server
+
+
+def http_app(server: MCPServer):
+    """Streamable HTTP app serving /mcp. Hosts are listed explicitly: the SDK's default only accepts localhost."""
+    return server.streamable_http_app(
+        streamable_http_path="/mcp",
+        stateless_http=True,
+        json_response=True,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=["api.openvinyl.dev", "127.0.0.1:*", "localhost:*"],
+            allowed_origins=["https://openvinyl.dev", "https://docs.openvinyl.dev", "http://127.0.0.1:*",
+                             "http://localhost:*"],
+        ),
+    )
