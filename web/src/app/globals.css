@@ -57,7 +57,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @utility btn-primary { @apply btn bg-white text-black shadow-[0_0_28px_rgba(255,255,255,0.18)] hover:shadow-[0_0_36px_rgba(255,255,255,0.32)]; }
 @utility btn-ghost { @apply btn border border-white/10 bg-white/[0.04] text-ink hover:bg-white/[0.09]; }
 @utility pill { @apply inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-muted; }
-@utility panel { @apply rounded-2xl border border-white/[0.08] bg-[#09090b]/80 backdrop-blur-sm; }
+@utility panel { @apply rounded-2xl border border-white/[0.08] bg-[#09090b]/90; }
 @utility headline { @apply font-medium leading-[1.02] tracking-[-0.04em] text-ink; }
 @utility fade-text { @apply bg-gradient-to-b from-white via-neutral-300 to-neutral-600 bg-clip-text text-transparent; }
 @utility input { @apply w-full rounded-md border border-line bg-surface px-3 py-2.5 font-mono text-sm text-ink placeholder:text-faint focus:border-faint focus:outline-none; }
@@ -78,18 +78,18 @@ button:disabled { opacity: 0.5; cursor: wait; }
 
 /* Spinning records behind the hero only (drawn in vinyl-background.tsx), fading out at the edges. */
 .vinyl-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0.38;
-  container-type: size;
-  mask-image: radial-gradient(ellipse 75% 70% at 50% 42%, #000 35%, transparent 80%); }
+  container-type: size; }
+/* Edge fade as a plain overlay (a mask here would repaint the whole hero on every frame). */
+.vinyl-bg::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 42%, transparent 35%, var(--bg) 80%); }
 /* A 1600×1000 board scaled to cover the hero, so the packed layout keeps its spacing. */
 .vinyl-board {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%;
   width: max(100cqw, 160cqh); aspect-ratio: 1600 / 1000;
 }
-.vinyl-disc {
-  position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px;
-  mask-image: radial-gradient(circle, #000 66%, transparent 70.7%);
-}
-.vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; }
+.vinyl-disc { position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px; overflow: hidden; }
+/* Each disc turns as one pre-drawn layer: the GPU rotates it without repainting. */
+.vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; will-change: transform; }
 .vinyl-grooves {
   position: absolute; inset: 0; border-radius: 9999px;
   background: repeating-radial-gradient(circle, rgba(255,255,255,0.07) 0 1px, transparent 1px 5px);
@@ -97,7 +97,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 }
 /* Light from above: stays fixed while the disc turns. */
 .vinyl-sheen {
-  position: absolute; inset: 0; border-radius: 9999px; mix-blend-mode: screen;
+  position: absolute; inset: 0; border-radius: 9999px;
   background: conic-gradient(from 20deg, transparent 0deg, rgba(255,255,255,0.10) 25deg, transparent 60deg,
                              transparent 180deg, rgba(255,255,255,0.07) 205deg, transparent 240deg);
   mask-image: radial-gradient(circle, transparent 20%, #000 21%, #000 49%, transparent 50%);

@@ -69,7 +69,7 @@ export default function Home() {
       </Section>
 
       <Section id="examples" eyebrow="A closer look" title="Request in." muted="Records out."
-               line="Three live calls to the real API. Press send and watch what comes back.">
+               line="Three real calls to the API, and what each one returns.">
         <Examples />
       </Section>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  type MotionValue, motion, useAnimationFrame, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform,
+  type MotionValue, motion, useAnimationFrame, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform,
 } from "motion/react";
 import { useRef } from "react";
 
@@ -47,15 +47,17 @@ export function VinylBackground() {
   const scroll = useSpring(scrollY, { stiffness: 60, damping: 20, mass: 0.6 });
   const turn = useMotionValue(0);
   const idle = useRef(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = useInView(ref); // no work at all while the hero is off screen
 
   useAnimationFrame((_, delta) => {
-    if (reduce) return;
+    if (reduce || !visible) return;
     idle.current += (delta / 1000) * IDLE_DEG_PER_SEC;
     turn.set(idle.current + scroll.get() * SCROLL_DEG_PER_PX);
   });
 
   return (
-    <div className="vinyl-bg" aria-hidden="true">
+    <div ref={ref} className="vinyl-bg" aria-hidden="true">
       <div className="vinyl-board">
         {RECORDS.map(([x, y, r, speed, start], i) => (
           <Record key={i} x={x} y={y} r={r} speed={speed} start={start} turn={turn} />

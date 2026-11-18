@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="relative isolate flex min-h-full flex-col">
         <SmoothScroll />
         <div className="backdrop" aria-hidden="true" />
-        <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-bg/60 backdrop-blur-xl">
+        <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-bg/85 backdrop-blur-md">
           <nav className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3.5 sm:px-8">
             <Link href="/" className="flex flex-1 items-center gap-2.5 font-medium tracking-tight text-ink">
               <LogoMark className="h-5 w-5" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, MotionConfig, motion, type Variants } from "motion/react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
 
@@ -16,22 +16,19 @@ const STEPS = [
 type Key = (typeof STEPS)[number]["key"];
 type Step = (typeof STEPS)[number];
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "https://api.openvinyl.dev";
-
-type Live = { body: unknown; status: number; ms: number; retryAfter: string | null };
-
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-// Result animation: the card glides in, then its contents arrive one by one.
+// Result animation: when a step scrolls into view, the card glides in, then its contents arrive one by
+// one. Transforms and opacity only (no blur filters), so it stays smooth.
 const panelIn: Variants = {
-  hidden: { opacity: 0, x: 40, scale: 0.97 },
-  show: { opacity: 1, x: 0, scale: 1, transition: { duration: 0.55, ease: EASE, delayChildren: 0.2, staggerChildren: 0.08 } },
+  hidden: { opacity: 0, x: 32 },
+  show: { opacity: 1, x: 0, transition: { duration: 0.55, ease: EASE, delayChildren: 0.15, staggerChildren: 0.07 } },
 };
-const listIn: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.07 } } };
-const fastListIn: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.035 } } };
+const listIn: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } };
+const fastListIn: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.03 } } };
 const itemIn: Variants = {
-  hidden: { opacity: 0, y: 16, filter: "blur(6px)" },
-  show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.45, ease: EASE } },
+  hidden: { opacity: 0, y: 14 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE } },
 };
 // Covers drop onto the page with a quarter turn, like a record set on the platter.
 const coverIn: Variants = {
@@ -40,116 +37,56 @@ const coverIn: Variants = {
 };
 
 /**
- * Three steps, one screen each. Before a request a step is just its title and the request line, centered,
- * with a send button. Pressing it slides the text left and brings in the rendered live response, its
- * records arriving one by one, with the raw json in a dropdown. Nothing calls the api until you press.
+ * Three example calls, each in a panel: the request on the left, what it returns on the right, rendered
+ * the way an app would show it, with the raw json in a dropdown. The responses are real, captured from
+ * the API at build time (src/data/examples.json), so nothing is requested when the page loads.
  */
 export function Examples() {
-  const [live, setLive] = useState<Partial<Record<Key, Live>>>({});
-  const [loading, setLoading] = useState<Key | null>(null);
-  const [error, setError] = useState<Partial<Record<Key, string>>>({});
-
-  const request = useCallback(async (key: Key) => {
-    setLoading(key);
-    setError((e) => ({ ...e, [key]: undefined }));
-    const started = performance.now();
-    try {
-      const res = await fetch(API + data[key].request.replace(/^GET /, ""));
-      const json = await res.json();
-      setLive((l) => ({ ...l, [key]: { body: json, status: res.status, ms: Math.round(performance.now() - started),
-                                       retryAfter: res.headers.get("Retry-After") } }));
-    } catch {
-      setError((e) => ({ ...e, [key]: "couldn't reach the api. try again in a moment." }));
-    } finally {
-      setLoading(null);
-    }
-  }, []);
-
   return (
     <MotionConfig reducedMotion="user">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-        {STEPS.map((step, i) => {
-          const result = live[step.key];
-          const shown = !!result && result.status !== 429;
-          return (
-            <motion.div
-              key={step.key}
-              data-snap
-              className={`panel mx-auto grid min-h-[24rem] w-full grid-cols-[minmax(0,1fr)] content-center items-center gap-10 p-6 sm:p-10 ${
-                shown ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16" : "justify-items-center"}`}
-              initial={{ opacity: 0, y: 48, scale: 0.98 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ amount: 0.55 }}
-              transition={{ duration: 0.6, ease: EASE }}
-            >
-              <motion.div layout transition={{ duration: 0.6, ease: EASE }} className="grid w-full min-w-0 max-w-xl grid-cols-[minmax(0,1fr)] gap-4">
-                <motion.span layout="position" className="font-mono text-sm text-faint">0{i + 1} / 0{STEPS.length}</motion.span>
-                <motion.h3 layout="position" className="headline text-4xl sm:text-5xl">{step.title}</motion.h3>
-                <motion.p layout="position" className="max-w-md text-lg text-muted">{step.line}</motion.p>
-                <motion.div layout="position">
-                  <RequestLine step={step} live={result} loading={loading === step.key}
-                               error={error[step.key]} onRequest={() => request(step.key)} />
-                </motion.div>
-              </motion.div>
-              <AnimatePresence>
-                {shown && <Panel key={`${step.key}-${result!.ms}`} step={step} live={result!} />}
-              </AnimatePresence>
+        {STEPS.map((step, i) => (
+          <motion.div
+            key={step.key}
+            data-snap
+            className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-10 p-6 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
+            initial="hidden"
+            whileInView="show"
+            viewport={{ once: true, amount: 0.35 }}
+          >
+            <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+              <span className="font-mono text-sm text-faint">0{i + 1} / 0{STEPS.length}</span>
+              <h3 className="headline text-4xl sm:text-5xl">{step.title}</h3>
+              <p className="max-w-md text-lg text-muted">{step.line}</p>
+              <RequestLine step={step} />
             </motion.div>
-          );
-        })}
+            <Panel step={step} />
+          </motion.div>
+        ))}
       </div>
     </MotionConfig>
   );
 }
 
-function RequestLine({ step, live, loading, error, onRequest }: {
-  step: Step; live?: Live; loading: boolean; error?: string; onRequest: () => void;
-}) {
+function RequestLine({ step }: { step: Step }) {
   const [method, ...rest] = data[step.key].request.split(" ");
-  const fresh = !live && !loading;
   return (
     <div className="card grid overflow-hidden">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
-        <code className="one-line min-w-0 flex-1 basis-60 font-mono text-sm text-ink sm:text-base">
-          <span className="text-good">{method}</span> {rest.join(" ")}
-        </code>
-        <motion.button
-          onClick={onRequest}
-          disabled={loading}
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.96 }}
-          animate={fresh ? { boxShadow: ["0 0 0 0 rgba(255,255,255,0.35)", "0 0 0 10px rgba(255,255,255,0)"] } : { boxShadow: "0 0 0 0 rgba(255,255,255,0)" }}
-          transition={fresh ? { boxShadow: { duration: 1.8, repeat: Infinity, ease: "easeOut" } } : {}}
-          className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 font-mono text-sm transition-colors ${
-            live ? "border border-line text-ink hover:border-faint" : "bg-ink text-bg"}`}
-        >
-          {loading
-            ? <><motion.span className="inline-flex" animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }}><LogoMark className="h-4 w-4" /></motion.span>calling…</>
-            : live ? "send again" : <>send request <span aria-hidden="true">→</span></>}
-        </motion.button>
+      <code className="one-line px-4 py-3 font-mono text-sm text-ink sm:px-5 sm:text-base">
+        <span className="text-good">{method}</span> {rest.join(" ")}
+      </code>
+      <div className="border-t border-line px-4 py-2 font-mono text-xs text-faint sm:px-5">
+        <span className="text-good">200</span> · application/json
       </div>
-      <AnimatePresence initial={false}>
-        {(error || live) && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-                      className="overflow-hidden">
-            <div className="border-t border-line px-4 py-2 font-mono text-xs text-faint sm:px-5">
-              {error ? <span className="text-warn">{error}</span>
-                : live!.status === 429 ? <span className="text-warn">rate limit reached. try again in {live!.retryAfter ?? "a few"}s.</span>
-                : <span><span className={live!.status < 300 ? "text-good" : "text-warn"}>{live!.status}</span> · {live!.ms} ms</span>}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
 
-function Panel({ step, live }: { step: Step; live: Live }) {
+function Panel({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
-  const body = live.body as Record<string, unknown>;
+  const body = data[step.key].response as unknown as Record<string, unknown>;
   return (
-    <motion.div variants={panelIn} initial="hidden" animate="show" exit={{ opacity: 0, x: 40, transition: { duration: 0.25 } }}
-                className="card w-full overflow-hidden">
+    <motion.div variants={panelIn} className="card w-full overflow-hidden">
       <motion.div variants={itemIn} className="border-b border-line px-4 py-3 font-mono text-sm text-muted sm:px-6 sm:text-[0.9375rem]">
         → <span className="text-ink">{step.build}</span>
       </motion.div>
