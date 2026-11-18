@@ -16,15 +16,25 @@
         "groups": [
           {
             "group": "Get started",
-            "pages": ["index", "quickstart"]
+            "pages": [
+              "index",
+              "quickstart"
+            ]
           },
           {
             "group": "Concepts",
-            "pages": ["concepts/albums-and-pressings", "concepts/data-sources", "concepts/derived-fields"]
+            "pages": [
+              "concepts/albums-and-pressings",
+              "concepts/data-sources",
+              "concepts/derived-fields"
+            ]
           },
           {
             "group": "Guides",
-            "pages": ["guides/identify-a-record", "guides/contributions"]
+            "pages": [
+              "guides/identify-a-record",
+              "guides/contributions"
+            ]
           }
         ]
       },
@@ -33,7 +43,9 @@
         "groups": [
           {
             "group": "Overview",
-            "pages": ["api-reference/introduction"]
+            "pages": [
+              "api-reference/introduction"
+            ]
           },
           {
             "group": "Endpoints",
@@ -45,8 +57,16 @@
   },
   "navbar": {
     "links": [
-      { "label": "GitHub", "href": "https://github.com/pooowell/open-vinyl" }
-    ]
+      {
+        "label": "GitHub",
+        "href": "https://github.com/pooowell/open-vinyl"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Get an API key",
+      "href": "https://openvinyl.dev"
+    }
   },
   "footer": {
     "socials": {

@@ -31,7 +31,8 @@ Most people want to know *what record this is*: the album, its artist, its cover
 ## A barcode lookup
 
 ```bash
-curl "http://127.0.0.1:8000/v1/albums?barcode=889854626310"
+curl "https://api.openvinyl.dev/v1/albums?barcode=889854626310" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
 ```json

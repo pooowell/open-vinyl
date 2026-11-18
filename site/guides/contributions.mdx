@@ -12,7 +12,8 @@ Someone holding a record can see what no dump has: the runout etching, the vinyl
 ## Submit a value
 
 ```bash
-curl -X POST "http://127.0.0.1:8000/v1/contributions" \
+curl -X POST "https://api.openvinyl.dev/v1/contributions" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY" \
   -H "content-type: application/json" \
   -d '{
     "target_kind": "pressing",

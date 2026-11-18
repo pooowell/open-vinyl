@@ -28,16 +28,65 @@ import re
 from typing import Any
 
 import psycopg
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from openvinyl import db
+from openvinyl.keys import RateLimiter
 
-app = FastAPI(title="Open Vinyl API", version="0.1.0",
+app = FastAPI(title="Open Vinyl API", version="0.2.0",
               description="Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), "
                           "Wikidata (CC0) and Cover Art Archive links.")
+
+# ---------------------------------------------------------------- keys and rate limits
+
+limiter = RateLimiter()
+OPEN_PATHS = {"/v1/health"}
+
+
+def _api_key(request: Request) -> str | None:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip() or None
+    return request.headers.get("x-api-key") or None
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    """Every /v1 request: identify the caller, apply the plan's limits, add X-RateLimit-* headers."""
+    if not request.url.path.startswith("/v1/") or request.url.path in OPEN_PATHS:
+        return await call_next(request)
+    ip = request.client.host if request.client else "unknown"
+    decision = limiter.check(_api_key(request), ip)
+    if not decision.allowed:
+        return JSONResponse({"detail": decision.error}, status_code=decision.status, headers=decision.headers)
+    request.state.caller = decision.caller
+    response = await call_next(request)
+    response.headers.update(decision.headers)
+    return response
+
+
+def _openapi() -> dict[str, Any]:
+    if app.openapi_schema:
+        return app.openapi_schema
+    spec = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes)
+    spec.setdefault("components", {})["securitySchemes"] = {
+        "apiKey": {"type": "http", "scheme": "bearer", "bearerFormat": "ov_live_…",
+                   "description": "Your API key from https://openvinyl.dev, as `Authorization: Bearer <key>`."}}
+    spec["security"] = [{"apiKey": []}]
+    for path, ops in spec["paths"].items():
+        if path in OPEN_PATHS:
+            for op in ops.values():
+                op["security"] = []
+    app.openapi_schema = spec
+    return spec
+
+
+app.openapi = _openapi  # type: ignore[method-assign]
 
 # Points per matched field in /v1/search. Hand-tuned; the user's own records are the first test set.
 WEIGHTS = {"barcode": 35, "catno": 30, "runout": 35, "label": 10, "artist": 10, "title": 10, "country": 5, "year": 5}
@@ -665,6 +714,26 @@ def review_queue(status: str = "pending", release_id: int | None = None,
                 order by agreeing_submitters desc, created_at
                 limit %s""", (status, release_id, release_id, limit)).fetchall()
     return {"status": status, "count": len(rows), "submissions": rows}
+
+
+@app.get("/v1/me", tags=["System"], summary="Your key and limits",
+         description="Which key you're calling with, its plan's limits, and how many requests it has made today "
+                     "(counted within a few seconds). Calls to this endpoint count too.")
+def me(request: Request) -> dict[str, Any]:
+    caller = getattr(request.state, "caller", None)
+    if caller is None or caller.key_id is None:
+        return {"authenticated": False, "plan": "anonymous",
+                "limits": {"per_minute": caller.per_minute if caller else None, "per_day": caller.per_day if caller else None},
+                "note": "No API key sent. Get one at https://openvinyl.dev"}
+    with _conn() as conn:
+        k = conn.execute("""select k.name, k.prefix, k.created_at, d.plan,
+                                   coalesce(u.requests, 0) as requests_today, coalesce(u.limited, 0) as limited_today
+                              from account.api_key k join account.developer d on d.id = k.developer_id
+                              left join account.api_usage u on u.key_id = k.id and u.day = (now() at time zone 'utc')::date
+                             where k.id = %s""", (caller.key_id,)).fetchone()
+    return {"authenticated": True, "key": {"name": k["name"], "prefix": k["prefix"], "created_at": k["created_at"]},
+            "plan": k["plan"], "limits": {"per_minute": caller.per_minute, "per_day": caller.per_day},
+            "usage_today": {"requests": k["requests_today"], "limited": k["limited_today"]}}
 
 
 @app.get("/v1/health", tags=["System"], summary='Health and data versions',

@@ -299,3 +299,14 @@ Each one is usable on its own. Approximate effort assumes nights and weekends.
 | Evals in CI | Production reliability | Regressions blocked before merge |
 | Self-host packaging | Deploying into someone else's environment | One-command install, docs, time-to-first-record |
 | Shop pilot | Customer discovery and outcomes | Measured records/hour vs. their current process |
+
+## API keys and rate limits (added 2026-11-18)
+
+- **Keys.** Keys look like `ov_live_` plus 32 random characters. Only a SHA-256 hash is stored; the full key is shown once. The website (`web/`) issues and revokes keys, and the API (`keys.py`) checks them. They share the `account` schema.
+- **Limits.** Each key has a per-minute token bucket and a daily quota (UTC), set by its plan in `account.plan`: free is 60/min and 10k/day, partner is 600/min and 500k/day.
+  - Every response carries `X-RateLimit-*` headers.
+  - A 429 also carries `Retry-After`.
+- **Usage.** Counted in memory and flushed to `account.api_usage` every 5 seconds, so there's no database write per request. Refused requests are counted separately.
+- **Revocation.** Takes effect within 15 seconds (the key-lookup cache lifetime).
+- **Known limit.** Buckets live in the API process's memory, so this is correct for a single API process. Running several processes behind a load balancer needs a shared store, Redis being the obvious one; otherwise each process allows the full limit.
+- **Self-hosting.** Keys are optional unless `OPENVINYL_REQUIRE_KEYS=1`. Without a key, callers are limited by IP (30/min, 1,000/day).

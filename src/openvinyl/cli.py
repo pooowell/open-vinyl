@@ -24,7 +24,7 @@ def cmd_status(_args: argparse.Namespace) -> int:
         rows = conn.execute(
             """select table_schema || '.' || table_name
                  from information_schema.tables
-                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'cover', 'wikidata', 'catalog', 'derived', 'contrib', 'ops') and table_type = 'BASE TABLE'
+                where table_schema in ('discogs', 'musicbrainz', 'cover_art_archive', 'cover', 'wikidata', 'catalog', 'derived', 'contrib', 'account', 'ops') and table_type = 'BASE TABLE'
                 order by 1"""
         ).fetchall()
         for (name,) in rows:
@@ -74,9 +74,40 @@ def cmd_openapi(args: argparse.Namespace) -> int:
     from openvinyl.api import app
 
     spec = app.openapi()
-    spec["servers"] = [{"url": args.server, "description": "self-hosted (openvinyl serve)"}]
+    spec["servers"] = [{"url": args.server, "description": "Open Vinyl API"},
+                       {"url": "http://127.0.0.1:8000", "description": "self-hosted (openvinyl serve)"}]
     Path(args.out).write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
     print(f"wrote {args.out}: {len(spec['paths'])} paths")
+    return 0
+
+
+def cmd_keys(args: argparse.Namespace) -> int:
+    """Admin view of developers and keys (the website is the normal way to manage keys)."""
+    from openvinyl import keys
+
+    with db.connect() as conn:
+        if args.action == "create":
+            key = keys.create_key(args.email, args.name or "cli")
+            print(f"{key}\n(shown once; only its hash is stored)")
+        elif args.action == "revoke":
+            n = conn.execute("update account.api_key set revoked_at = now() where prefix = %s and revoked_at is null",
+                             (args.prefix,)).rowcount
+            conn.commit()
+            print(f"revoked {n} key(s)")
+        elif args.action == "plan":
+            n = conn.execute("update account.developer set plan = %s where email = lower(%s)", (args.plan, args.email)).rowcount
+            conn.commit()
+            print(f"updated {n} developer(s)")
+        else:
+            rows = conn.execute(
+                """select d.email, d.plan, k.prefix, k.name, k.revoked_at is not null,
+                          coalesce((select sum(requests) from account.api_usage u where u.key_id = k.id
+                                     and u.day > current_date - 30), 0), k.last_used_at
+                     from account.api_key k join account.developer d on d.id = k.developer_id
+                    order by d.email, k.created_at""").fetchall()
+            for email, plan, prefix, name, revoked, used, last in rows:
+                state = "revoked" if revoked else "active"
+                print(f"{email:<32} {plan:<8} {prefix}…  {name:<20} {state:<8} {used:>8,} req/30d  last {last or '-'}")
     return 0
 
 
@@ -128,9 +159,16 @@ def main(argv: list[str] | None = None) -> int:
     srv.add_argument("--port", type=int, default=8000)
     srv.add_argument("--reload", action="store_true")
     srv.set_defaults(func=cmd_serve)
+    ks = sub.add_parser("keys", help="list, create or revoke API keys; set a developer's plan")
+    ks.add_argument("action", choices=["list", "create", "revoke", "plan"])
+    ks.add_argument("--email")
+    ks.add_argument("--name")
+    ks.add_argument("--prefix", help="key prefix shown by 'keys list', e.g. ov_live_AbCd")
+    ks.add_argument("--plan", choices=["free", "partner"])
+    ks.set_defaults(func=cmd_keys)
     oa = sub.add_parser("openapi", help="write the OpenAPI spec for the docs site")
     oa.add_argument("--out", default="site/api-reference/openapi.json")
-    oa.add_argument("--server", default="http://127.0.0.1:8000")
+    oa.add_argument("--server", default="https://api.openvinyl.dev")
     oa.set_defaults(func=cmd_openapi)
     emb = sub.add_parser("embed-covers", help="embed Cover Art Archive front covers (resumable)")
     emb.add_argument("--limit", type=int, default=1000, help="covers to embed in this run")

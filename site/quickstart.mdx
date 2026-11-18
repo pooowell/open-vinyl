@@ -1,9 +1,31 @@
 ---
 title: "Quickstart"
-description: "Run Open Vinyl locally: database, data load, API."
+description: "Get a key and make your first request, or run Open Vinyl yourself."
 ---
 
-Open Vinyl is self-hosted. You load the open data dumps into Postgres, build the catalog, and run the API.
+## Use the hosted API
+
+<Steps>
+  <Step title="Get a key">
+    Sign up at [openvinyl.dev](https://openvinyl.dev) with your email. Your first key is created right away; copy it, since it's only shown once.
+  </Step>
+  <Step title="Look up a record">
+    ```bash
+    export OPEN_VINYL_KEY=ov_live_...
+    curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206" \
+      -H "Authorization: Bearer $OPEN_VINYL_KEY"
+    ```
+  </Step>
+  <Step title="Check your limits">
+    ```bash
+    curl "https://api.openvinyl.dev/v1/me" -H "Authorization: Bearer $OPEN_VINYL_KEY"
+    ```
+  </Step>
+</Steps>
+
+## Self-host
+
+You can also run the whole thing: load the open data dumps into Postgres, build the catalog, and run the API.
 
 <Note>
 A full load needs about 60 GB of disk and a few hours, mostly decompressing the dumps. Every step can be rerun on its own.
@@ -50,7 +72,7 @@ A full load needs about 60 GB of disk and a few hours, mostly decompressing the 
   </Step>
 </Steps>
 
-## First requests
+### First requests (self-hosted)
 
 <CodeGroup>
 ```bash Barcode

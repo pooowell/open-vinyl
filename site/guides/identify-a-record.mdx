@@ -22,7 +22,8 @@ flowchart LR
 Scan the barcode on the back. It's the most reliable input: 99.2% of Discogs vinyl barcodes belong to exactly one album, and 83.4% to exactly one pressing.
 
 ```bash
-curl "http://127.0.0.1:8000/v1/albums?barcode=0%2093624%2095217%206"
+curl "https://api.openvinyl.dev/v1/albums?barcode=0%2093624%2095217%206" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
 Pass the barcode as printed. Spaces, dashes and leading zeros don't matter, and UPC-12 and EAN-13 forms of the same code match each other.
@@ -43,7 +44,8 @@ Decode the barcode on the device (for example with the browser's `BarcodeDetecto
 ### Artist and title
 
 ```bash
-curl "http://127.0.0.1:8000/v1/albums?q=jay-z%20blueprint"
+curl "https://api.openvinyl.dev/v1/albums?q=jay-z%20blueprint" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
 Word order doesn't matter and "the" is ignored. Albums with many vinyl versions rank above one-off releases with similar names.
@@ -51,7 +53,8 @@ Word order doesn't matter and "the" is ignored. Albums with many vinyl versions 
 ### Cover photo
 
 ```bash
-curl -F "photo=@front.jpg" "http://127.0.0.1:8000/v1/identify"
+curl -F "photo=@front.jpg" "https://api.openvinyl.dev/v1/identify" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
 Returns albums ranked by how much their cover looks like the photo. It works when the album's cover is in the index and the photo is upright: in testing, turning a sideways photo upright raised the score from 0.62 to 0.85. Records with no cover in the Cover Art Archive (often new releases) can't be found this way, so prefer the barcode whenever there is one.
@@ -63,7 +66,8 @@ Returns albums ranked by how much their cover looks like the photo. It works whe
 `GET /v1/albums/{id}/pressings` filters the album's pressings and returns `facets`: the count of each remaining value. Ask the user about the facet that splits the list best.
 
 ```bash
-curl "http://127.0.0.1:8000/v1/albums/m10362/pressings?country=US&label=Harvest&year=1973"
+curl "https://api.openvinyl.dev/v1/albums/m10362/pressings?country=US&label=Harvest&year=1973" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
 ```json
@@ -87,7 +91,8 @@ curl "http://127.0.0.1:8000/v1/albums/m10362/pressings?country=US&label=Harvest&
 The runout etching (the text scratched into the vinyl near the label) is the strongest pressing identifier. Any fragment works:
 
 ```bash
-curl "http://127.0.0.1:8000/v1/search?runout=SMAS-1-11163%20F2"
+curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2" \
+  -H "Authorization: Bearer $OPEN_VINYL_KEY"
 ```
 
 `/v1/search` also takes `catno`, `barcode`, `label`, `country`, `artist`, `title` and `year`, and scores each candidate by which fields matched. When pressings tie, `note` says what would separate them.

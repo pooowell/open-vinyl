@@ -3,7 +3,7 @@
   "info": {
     "title": "Open Vinyl API",
     "description": "Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), Wikidata (CC0) and Cover Art Archive links.",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/v1/albums": {
@@ -773,6 +773,30 @@
         }
       }
     },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Your key and limits",
+        "description": "Which key you're calling with, its plan's limits, and how many requests it has made today (counted within a few seconds). Calls to this endpoint count too.",
+        "operationId": "me_v1_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Me V1 Me Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health": {
       "get": {
         "tags": [
@@ -794,7 +818,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     }
   },
@@ -953,9 +978,26 @@
         ],
         "title": "ValidationError"
       }
+    },
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "ov_live_…",
+        "description": "Your API key from https://openvinyl.dev, as `Authorization: Bearer <key>`."
+      }
     }
   },
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
   "servers": [
+    {
+      "url": "https://api.openvinyl.dev",
+      "description": "Open Vinyl API"
+    },
     {
       "url": "http://127.0.0.1:8000",
       "description": "self-hosted (openvinyl serve)"
