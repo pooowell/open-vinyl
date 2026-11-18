@@ -158,13 +158,25 @@ def similar_albums(image: bytes, k: int = 10, pool: int = 200) -> list[dict]:
         rows = conn.execute(
             """with near as (
                    select e.mb_release_id, 1 - (e.embedding <=> %(v)s::vector) as similarity
-                     from cover.embedding e order by e.embedding <=> %(v)s::vector limit %(pool)s)
-               select p.album_id, max(n.similarity) as similarity, count(distinct p.release_id) as matched_pressings
-                 from near n
-                 join musicbrainz.discogs_xref x on x.mb_entity = 'release' and x.discogs_entity = 'release'
-                                                and x.mb_id = n.mb_release_id
-                 join catalog.pressing p on p.release_id = x.discogs_id
-                group by p.album_id
+                     from cover.embedding e order by e.embedding <=> %(v)s::vector limit %(pool)s),
+               -- A cover reaches an album two ways: its MB release is linked to one of the album's
+               -- Discogs pressings, or it's in the album's MB release group (CD and other editions
+               -- of the same album share the artwork but have no Discogs vinyl link).
+               hits as (
+                   select p.album_id, n.similarity, p.release_id
+                     from near n
+                     join musicbrainz.discogs_xref x on x.mb_entity = 'release' and x.discogs_entity = 'release'
+                                                    and x.mb_id = n.mb_release_id
+                     join catalog.pressing p on p.release_id = x.discogs_id
+                   union all
+                   select a.id, n.similarity, null
+                     from near n
+                     join musicbrainz.release r on r.id = n.mb_release_id
+                     join musicbrainz.release_group rg on rg.id = r.release_group
+                     join catalog.album a on a.mb_release_group = rg.gid)
+               select album_id, max(similarity) as similarity, count(distinct release_id) as matched_pressings
+                 from hits
+                group by album_id
                 order by similarity desc
                 limit %(k)s""",
             {"v": vec, "pool": pool, "k": k},
