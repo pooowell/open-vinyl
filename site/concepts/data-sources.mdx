@@ -15,7 +15,7 @@ description: "Where the data comes from, what each source adds, and how much of 
 </Tip>
 
 <Warning>
-Cover images are not CC0. The API links to them and never copies them. Embeddings used by `/v1/identify` are computed from the images, and the images themselves are discarded.
+Cover images are not CC0. The API links to them and never copies them.
 </Warning>
 
 ## What's there and what isn't
@@ -32,9 +32,4 @@ Share of the 8.1M vinyl pressings that have each field in the source data:
 | Barcode | 13.3% | None before about 1975; under half even in the 2020s |
 | Front cover image | 3.7% | Limits photo identification |
 
-Gaps fall into three kinds: values that **couldn't exist** (barcodes on a 1965 record), values that can be **derived** from other fields, and values that **only someone holding the record** can supply, which is what [contributions](/guides/contributions) are for.
-
-## Not used
-
-- **Prices.** Discogs marketplace data isn't in the dumps and its API terms don't allow building a price index. eBay's API license forbids storing or aggregating its listing data. A price index will come from user-reported sales.
-- **Scraping.** Nothing is scraped.
+Some gaps are filled by [derived fields](/concepts/derived-fields); the rest can be sent as [contributions](/guides/contributions). Charts of the whole catalog: [Catalog in numbers](/catalog).

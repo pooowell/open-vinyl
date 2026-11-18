@@ -7,7 +7,6 @@ Some missing fields can be worked out from others: a 7" single without a stated 
 
 - A derived value only fills a field the sources leave empty. It never overwrites source data.
 - Every value names its **rule** and a **confidence**.
-- Every build measures each rule again and records the result, so a rule that gets worse after a new dump shows up.
 
 ## Rules
 
@@ -30,7 +29,7 @@ Plant and mastering marks are found in the data, not typed in by hand. A word in
 2. across at least 10 different labels (so a label's own catalog prefix doesn't count), and
 3. names the same company at least 90% of the time.
 
-That finds 578 marks, such as `MPO`, `STERLING`, `MASTERDISK`, `SNA`, `ORLAKE` and `PCMJR`. Marks can also be added or blocked by hand, and those choices survive rebuilds.
+That finds 578 marks, such as `MPO`, `STERLING`, `MASTERDISK`, `ORLAKE` and `PCMJR`.
 
 ## In a pressing response
 
@@ -41,7 +40,3 @@ That finds 578 marks, such as `MPO`, `STERLING`, `MASTERDISK`, `SNA`, `ORLAKE` a
   { "field": "speed", "value": "33 ⅓ RPM", "rule": "speed.lp_33", "confidence": 0.95 }
 ]
 ```
-
-<Note>
-Speeds that pressings do state are a biased sample: people mostly write the speed down when it's unusual, so 75% of LPs with a stated speed say 45 RPM. Learning from those rows would mislabel millions of ordinary LPs, which is why `speed.lp_33` rests on the definition instead.
-</Note>

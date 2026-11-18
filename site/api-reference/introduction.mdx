@@ -64,11 +64,3 @@ Errors return a JSON body with `detail`:
 ```json
 { "detail": "a barcode has 8 to 14 digits (UPC-A has 12, EAN-13 has 13)" }
 ```
-
-## Regenerating this reference
-
-The endpoint pages are generated from the API's OpenAPI spec:
-
-```bash
-uv run openvinyl openapi   # writes site/api-reference/openapi.json
-```

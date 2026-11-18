@@ -1,0 +1,205 @@
+---
+title: "Catalog in numbers"
+description: "How many vinyl records Open Vinyl covers, by decade, country and genre."
+mode: "wide"
+---
+
+Counts from the current catalog build.
+
+<CatalogTotals />
+
+## Pressings by decade
+
+Vinyl output peaks in the 1970s and 1980s, falls with the CD, and has climbed back since the 2010s. Another 1.38 million pressings have no year in the source data; some get one from [derived fields](/concepts/derived-fields).
+
+<DecadeChart />
+
+## Where they were pressed
+
+Top 10 of 273 countries and regions, by number of pressings.
+
+<CountryChart />
+
+## Genres
+
+Albums by genre, top 10. An album can have more than one genre.
+
+<GenreChart />
+
+## Most pressed albums
+
+| Album | Artist | Vinyl pressings |
+|---|---|---|
+| Sgt. Pepper's Lonely Hearts Club Band | The Beatles | 776 |
+| The Dark Side Of The Moon | Pink Floyd | 674 |
+| Rubber Soul | The Beatles | 641 |
+| Abbey Road | The Beatles | 609 |
+| The Beatles (the White Album) | The Beatles | 601 |
+| Please Please Me | The Beatles | 598 |
+| A Hard Day's Night | The Beatles | 591 |
+| Led Zeppelin II | Led Zeppelin | 587 |
+
+<Visibility for="agents">
+
+| Total | Count |
+|---|---|
+| Vinyl pressings | 8,095,349 |
+| Albums | 3,926,181 |
+| Tracks | 54,990,473 |
+| Labels | 499,520 |
+| Artist names | 1,671,056 |
+| Countries and regions | 273 |
+| Pressings with a barcode | 1,075,752 |
+| Pressings with a runout etching | 3,573,694 |
+
+| Decade | Pressings |
+|---|---|
+| Before 1950 | 6,889 |
+| 1950s | 301,412 |
+| 1960s | 1,008,960 |
+| 1970s | 1,487,906 |
+| 1980s | 1,408,698 |
+| 1990s | 658,838 |
+| 2000s | 534,683 |
+| 2010s | 667,779 |
+| 2020s | 635,359 |
+| No year | 1,384,824 |
+
+| Country | Pressings |
+|---|---|
+| US | 2,132,563 |
+| UK | 974,434 |
+| Germany | 661,708 |
+| France | 429,760 |
+| Italy | 335,222 |
+| Canada | 303,472 |
+| Japan | 275,152 |
+| Spain | 236,736 |
+| Netherlands | 232,154 |
+| Australia | 182,987 |
+
+| Genre | Albums |
+|---|---|
+| Rock | 951,975 |
+| Pop | 868,515 |
+| Folk, World, & Country | 791,397 |
+| Electronic | 753,005 |
+| Latin | 329,554 |
+| Funk / Soul | 322,337 |
+| Jazz | 283,339 |
+| Classical | 229,868 |
+| Reggae | 180,624 |
+| Hip Hop | 143,575 |
+
+</Visibility>
+
+export const CatalogTotals = () => {
+  const totals = [
+    { label: "vinyl pressings", value: "8.1M" },
+    { label: "albums", value: "3.9M" },
+    { label: "tracks", value: "55M" },
+    { label: "labels", value: "500k" },
+    { label: "artist names", value: "1.67M" },
+    { label: "countries and regions", value: "273" },
+    { label: "pressings with a barcode", value: "1.08M" },
+    { label: "pressings with a runout", value: "3.57M" },
+  ];
+  return (
+    <div className="not-prose" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+      {totals.map((t) => (
+        <div key={t.label} style={{ border: "1px solid rgba(127,127,127,.25)", borderRadius: 12, padding: "16px 18px" }}>
+          <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>{t.value}</div>
+          <div style={{ fontSize: 13, opacity: 0.65, marginTop: 6 }}>{t.label}</div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const DecadeChart = () => {
+  const data = [
+    { label: "<1950", value: 6889 },
+    { label: "1950s", value: 301412 },
+    { label: "1960s", value: 1008960 },
+    { label: "1970s", value: 1487906 },
+    { label: "1980s", value: 1408698 },
+    { label: "1990s", value: 658838 },
+    { label: "2000s", value: 534683 },
+    { label: "2010s", value: 667779 },
+    { label: "2020s", value: 635359 },
+  ];
+  const [hover, setHover] = useState(null);
+  const max = Math.max(...data.map((d) => d.value));
+  const w = 60;
+  return (
+    <div className="not-prose" style={{ border: "1px solid rgba(127,127,127,.25)", borderRadius: 12, padding: 16 }}>
+      <svg viewBox={`0 0 ${data.length * w} 170`} style={{ width: "100%", display: "block" }} onMouseLeave={() => setHover(null)}>
+        {data.map((d, i) => {
+          const h = Math.max(2, (d.value / max) * 140);
+          return (
+            <g key={d.label} onMouseEnter={() => setHover(i)} style={{ cursor: "default" }}>
+              <rect x={i * w} y={0} width={w} height={170} fill="transparent" />
+              <rect x={i * w + 10} y={145 - h} width={w - 20} height={h} rx={3} fill="currentColor"
+                    opacity={hover === null || hover === i ? 0.75 : 0.25} />
+              <text x={i * w + w / 2} y={162} textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.7">{d.label}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <div style={{ fontSize: 14, minHeight: 20, marginTop: 8, fontVariantNumeric: "tabular-nums" }}>
+        {hover === null ? "Hover a bar for the count." : `${data[hover].label}: ${data[hover].value.toLocaleString("en-US")} pressings`}
+      </div>
+    </div>
+  );
+};
+
+export const HBars = ({ data, unit }) => {
+  const [hover, setHover] = useState(null);
+  const max = Math.max(...data.map((d) => d.value));
+  return (
+    <div className="not-prose" style={{ border: "1px solid rgba(127,127,127,.25)", borderRadius: 12, padding: 16, display: "grid", gap: 8 }}
+         onMouseLeave={() => setHover(null)}>
+      {data.map((d, i) => (
+        <div key={d.label} onMouseEnter={() => setHover(i)}
+             style={{ display: "grid", gridTemplateColumns: "minmax(90px, 180px) 1fr auto", alignItems: "center", gap: 12, fontSize: 14 }}>
+          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.label}</span>
+          <div style={{ height: 12, borderRadius: 3, background: "currentColor", width: `${(d.value / max) * 100}%`, minWidth: 3,
+                        opacity: hover === null || hover === i ? 0.75 : 0.25, transition: "opacity .15s" }} />
+          <span style={{ fontVariantNumeric: "tabular-nums", opacity: 0.7, whiteSpace: "nowrap" }}>
+            {hover === i ? `${d.value.toLocaleString("en-US")} ${unit}` : `${(d.value / 1e6 >= 1 ? (d.value / 1e6).toFixed(2) + "M" : Math.round(d.value / 1e3) + "k")}`}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const CountryChart = () => (
+  <HBars unit="pressings" data={[
+    { label: "US", value: 2132563 },
+    { label: "UK", value: 974434 },
+    { label: "Germany", value: 661708 },
+    { label: "France", value: 429760 },
+    { label: "Italy", value: 335222 },
+    { label: "Canada", value: 303472 },
+    { label: "Japan", value: 275152 },
+    { label: "Spain", value: 236736 },
+    { label: "Netherlands", value: 232154 },
+    { label: "Australia", value: 182987 },
+  ]} />
+);
+
+export const GenreChart = () => (
+  <HBars unit="albums" data={[
+    { label: "Rock", value: 951975 },
+    { label: "Pop", value: 868515 },
+    { label: "Folk, World, & Country", value: 791397 },
+    { label: "Electronic", value: 753005 },
+    { label: "Latin", value: 329554 },
+    { label: "Funk / Soul", value: 322337 },
+    { label: "Jazz", value: 283339 },
+    { label: "Classical", value: 229868 },
+    { label: "Reggae", value: 180624 },
+    { label: "Hip Hop", value: 143575 },
+  ]} />
+);
