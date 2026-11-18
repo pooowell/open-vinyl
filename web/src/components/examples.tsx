@@ -74,7 +74,8 @@ export function Examples() {
           return (
             <motion.div
               key={step.key}
-              className={`mx-auto grid min-h-[100svh] w-full snap-center max-w-5xl content-center items-center gap-10 py-16 ${
+              data-snap
+              className={`mx-auto grid min-h-[100svh] w-full max-w-5xl content-center items-center gap-10 py-16 ${
                 shown ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16" : "justify-items-center"}`}
               initial={{ opacity: 0, y: 48, scale: 0.98 }}
               whileInView={{ opacity: 1, y: 0, scale: 1 }}

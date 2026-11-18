@@ -42,8 +42,9 @@
    16px up to ~1440px wide, growing to 22px on very wide displays; phones stay at 16px. */
 html { font-size: clamp(16px, calc(0.5vw + 9px), 22px); }
 
-/* The example steps settle in the middle of the screen when scrolling stops near one. */
-html { scroll-snap-type: y proximity; }
+/* Lenis smooth scrolling (see smooth-scroll.tsx). */
+html.lenis, html.lenis body { height: auto; }
+.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: clip; }
 
 /* One-line commands: scroll sideways inside their box instead of wrapping (no visible scrollbar). */
 @utility one-line { white-space: pre; overflow-x: auto; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
