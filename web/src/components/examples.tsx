@@ -48,15 +48,14 @@ export function Examples() {
 
 
   return (
-    <div className="grid gap-20 md:gap-32">
-      <h2 className="text-center font-mono text-sm text-muted sm:text-base">what comes back, and what you can make with it</h2>
+    <div className="grid">
       {STEPS.map((step, i) => (
         <motion.div
           key={step.key}
-          className="mx-auto grid w-full max-w-5xl items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
-          initial={reduce ? false : { opacity: 0, y: 32 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ amount: 0.3 }}
+          className="mx-auto grid min-h-[100svh] w-full max-w-5xl content-center items-center gap-8 py-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
+          initial={reduce ? false : { opacity: 0, y: 48, scale: 0.98 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ amount: 0.55 }}
           transition={{ duration: reduce ? 0 : 0.6, ease: [0.22, 1, 0.36, 1] }}
         >
           <div className="grid gap-4">
