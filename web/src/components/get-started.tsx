@@ -25,16 +25,9 @@ export function GetStarted() {
           </button>
         ))}
       </div>
-      {mode === "for humans" ? (
-        <OneLiner label="install the cli" command="curl -fsSL https://openvinyl.dev/install.sh | sh"
-                  then="then: ov barcode 093624952176" />
-      ) : (
-        <div className="grid gap-8">
-          <OneLiner label="add to claude code" command="claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp" />
-          <OneLiner label="any other mcp client" command="https://api.openvinyl.dev/mcp"
-                    then="streamable http, no key needed" />
-        </div>
-      )}
+      <OneLiner command={mode === "for humans"
+        ? "curl -fsSL https://openvinyl.dev/install.sh | sh"
+        : "claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp"} />
     </div>
   );
 }

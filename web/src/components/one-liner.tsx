@@ -3,11 +3,10 @@
 import { useState } from "react";
 
 /** A terminal one-liner with a copy button. */
-export function OneLiner({ label, command, then }: { label: string; command: string; then?: string }) {
+export function OneLiner({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="grid gap-2">
-      <span className="font-mono text-sm text-muted sm:text-base">{label}</span>
+    <div className="grid">
       <button
         type="button"
         onClick={async () => {
@@ -26,7 +25,6 @@ export function OneLiner({ label, command, then }: { label: string; command: str
         <code className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-base leading-relaxed text-ink sm:text-lg">{command}</code>
         <span className="shrink-0 pt-0.5 font-mono text-xs text-muted group-hover:text-ink">{copied ? "copied" : "copy"}</span>
       </button>
-      {then && <span className="font-mono text-sm text-muted sm:text-[0.9375rem]">{then}</span>}
     </div>
   );
 }
