@@ -111,6 +111,20 @@ def cmd_keys(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_publish(args: argparse.Namespace) -> int:
+    import os
+
+    from openvinyl import publish
+
+    url = os.environ.get("TARGET_DATABASE_URL")
+    if not url:
+        print("Set TARGET_DATABASE_URL to the hosted database (e.g. via `railway run`); it isn't taken as an argument "
+              "so the password stays out of shell history.")
+        return 2
+    publish.publish(url, args.only, log=lambda m: print(m, flush=True))
+    return 0
+
+
 def cmd_build_catalog(args: argparse.Namespace) -> int:
     from openvinyl import catalog
 
@@ -166,6 +180,9 @@ def main(argv: list[str] | None = None) -> int:
     ks.add_argument("--prefix", help="key prefix shown by 'keys list', e.g. ov_live_AbCd")
     ks.add_argument("--plan", choices=["free", "partner"])
     ks.set_defaults(func=cmd_keys)
+    pb = sub.add_parser("publish", help="copy the tables the API serves to the hosted database (TARGET_DATABASE_URL)")
+    pb.add_argument("--only", nargs="+", help="publish just these tables, e.g. catalog.album derived.pressing_value")
+    pb.set_defaults(func=cmd_publish)
     oa = sub.add_parser("openapi", help="write the OpenAPI spec for the docs site")
     oa.add_argument("--out", default="site/api-reference/openapi.json")
     oa.add_argument("--server", default="https://api.openvinyl.dev")
