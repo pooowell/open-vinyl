@@ -67,4 +67,26 @@ button:disabled { opacity: 0.5; cursor: wait; }
    (a conic gradient) rotates. Masked to fade out at the edges. Off with reduced motion. */
 .vinyl-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 /* Records scattered over the background (drawn in vinyl-background.tsx); the layer is dimmed. */
-.vinyl-bg { opacity: 0.45; }
+.vinyl-bg { opacity: 0.4; }
+/* A 1600×1000 board scaled to cover the screen, so the packed layout keeps its spacing. */
+.vinyl-board {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  width: max(100vw, 160vh); aspect-ratio: 1600 / 1000;
+}
+.vinyl-disc {
+  position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px;
+  mask-image: radial-gradient(circle, #000 66%, transparent 70.7%);
+}
+.vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; }
+.vinyl-grooves {
+  position: absolute; inset: 0; border-radius: 9999px;
+  background: repeating-radial-gradient(circle, rgba(255,255,255,0.07) 0 1px, transparent 1px 5px);
+  mask-image: radial-gradient(circle, transparent 20%, #000 20.5%, #000 49%, transparent 49.5%);
+}
+/* Light from above: stays fixed while the disc turns. */
+.vinyl-sheen {
+  position: absolute; inset: 0; border-radius: 9999px; mix-blend-mode: screen;
+  background: conic-gradient(from 20deg, transparent 0deg, rgba(255,255,255,0.10) 25deg, transparent 60deg,
+                             transparent 180deg, rgba(255,255,255,0.07) 205deg, transparent 240deg);
+  mask-image: radial-gradient(circle, transparent 20%, #000 21%, #000 49%, transparent 50%);
+}
