@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
-import { BackToTop } from "@/components/back-to-top";
 import { ExternalIcon } from "@/components/external-icon";
 import { LogoMark } from "@/components/logo";
 import "./globals.css";
@@ -60,7 +59,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <p className="text-xs">Not affiliated with Discogs, MusicBrainz or Wikidata. Cover art © its rights holders.</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <BackToTop />
               <a href={`mailto:${EMAIL}?subject=Problem%20report`} className="hover:text-ink">Report a problem</a>
               <a href={DOCS} className="hover:text-ink">Docs</a>
               <Link href="/privacy" className="hover:text-ink">Privacy</Link>
