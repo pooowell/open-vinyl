@@ -27,7 +27,6 @@ const panelIn: Variants = {
   show: { opacity: 1, x: 0, transition: { duration: 0.55, ease: EASE, delayChildren: 0.15, staggerChildren: 0.07 } },
 };
 const listIn: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } };
-const fastListIn: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.03 } } };
 const itemIn: Variants = {
   hidden: { opacity: 0, y: 14 },
   show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE } },
@@ -240,18 +239,36 @@ function RecordPage({ p }: { p: RecordData }) {
           </p>
         </div>
       </motion.div>
-      <motion.ol variants={fastListIn} className="grid gap-1">
-        {(p.tracklist ?? []).map((t) => (
-          <motion.li variants={itemIn} key={`${t.position}-${t.title}`} className="flex gap-3 text-sm max-sm:[&:nth-child(n+5)]:hidden sm:text-[0.9375rem]">
+      <Tracklist tracks={p.tracklist ?? []} />
+    </motion.div>
+  );
+}
+
+// Tracks slide in one by one, like a needle working down the side, once the card is properly on screen.
+const tracksIn: Variants = { hidden: {}, show: { transition: { delayChildren: 0.25, staggerChildren: 0.08 } } };
+const trackIn: Variants = {
+  hidden: { opacity: 0, x: -18 },
+  show: { opacity: 1, x: 0, transition: { duration: 0.45, ease: EASE } },
+};
+
+function Tracklist({ tracks }: { tracks: { position: string; title: string; duration: string | null }[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const seen = useInView(ref, { once: true, amount: 0.6 });
+  return (
+    <div ref={ref} className="grid gap-3">
+      <motion.ol variants={tracksIn} initial="hidden" animate={seen ? "show" : "hidden"} className="grid gap-1">
+        {tracks.map((t) => (
+          <motion.li variants={trackIn} key={`${t.position}-${t.title}`} className="flex gap-3 text-sm max-sm:[&:nth-child(n+5)]:hidden sm:text-[0.9375rem]">
             <span className="w-6 shrink-0 font-mono text-faint">{t.position}</span>
             <span className="min-w-0 flex-1 truncate text-ink">{t.title}</span>
             <span className="shrink-0 font-mono text-faint">{t.duration}</span>
           </motion.li>
         ))}
       </motion.ol>
-      {(p.tracklist?.length ?? 0) > 4 && (
-        <motion.p variants={itemIn} className="font-mono text-xs text-faint sm:hidden">+ {(p.tracklist?.length ?? 0) - 4} more tracks</motion.p>
+      {tracks.length > 4 && (
+        <motion.p initial={{ opacity: 0 }} animate={seen ? { opacity: 1 } : { opacity: 0 }} transition={{ delay: 0.25 + 4 * 0.08 + 0.2 }}
+                  className="font-mono text-xs text-faint sm:hidden">+ {tracks.length - 4} more tracks</motion.p>
       )}
-    </motion.div>
+    </div>
   );
 }
