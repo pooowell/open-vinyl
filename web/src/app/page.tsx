@@ -6,7 +6,7 @@ import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Spotlight } from "@/components/spotlight";
 import { Stats } from "@/components/stats";
-import { VinylBackground } from "@/components/vinyl-background";
+import { HeroRecords } from "@/components/hero-records";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
 
@@ -38,14 +38,14 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
       <section className="relative isolate grid min-h-[88svh] grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-10 text-center sm:px-8">
-        <VinylBackground />
+        <HeroRecords />
         <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7">
           <h1 className="headline text-[3.25rem] sm:text-7xl lg:text-8xl">
-            <span className="block">The free vinyl</span>
-            <span className="fade-text block pb-2">record API.</span>
+            <span className="block">Identify any</span>
+            <span className="fade-text block pb-2">vinyl record.</span>
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-muted">
-            Look up any record by barcode, catalog number or artist. Over REST, from your terminal, or through your agent.
+            A free API for 8.1 million pressings. Barcode, catalog number or artist in; the exact record out.
           </p>
           <a href={DOCS} className="inline-flex items-center gap-2 text-base font-medium text-ink transition hover:text-muted">
             Read the docs <ExternalIcon />

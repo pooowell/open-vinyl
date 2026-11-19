@@ -80,31 +80,27 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .backdrop::after { content: ""; position: absolute; inset: 0; opacity: 0.035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
-/* Spinning records behind the hero only (drawn in vinyl-background.tsx), fading out at the edges. */
-.vinyl-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0.7;
-  container-type: size; }
-/* Edge fade as a plain overlay (a mask here would repaint the whole hero on every frame). */
-.vinyl-bg::after { content: ""; position: absolute; inset: 0;
-  background: radial-gradient(ellipse 75% 70% at 50% 42%, transparent 35%, var(--bg) 80%); }
-/* A 1600×1000 board scaled to cover the hero, so the packed layout keeps its spacing. */
-.vinyl-board {
-  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-  width: max(100cqw, 160cqh); aspect-ratio: 1600 / 1000;
-}
-.vinyl-disc { position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 9999px; overflow: hidden; }
-/* Each disc turns as one pre-drawn layer: the GPU rotates it without repainting. */
-.vinyl-spin { position: absolute; inset: 0; border-radius: 9999px; background: #070707; will-change: transform; }
-.vinyl-grooves {
-  position: absolute; inset: 0; border-radius: 9999px;
-  background: repeating-radial-gradient(circle, rgba(255,255,255,0.07) 0 1px, transparent 1px 5px);
-  mask-image: radial-gradient(circle, transparent 20%, #000 20.5%, #000 49%, transparent 49.5%);
-}
-/* Light from above: stays fixed while the disc turns. */
-.vinyl-sheen {
-  position: absolute; inset: 0; border-radius: 9999px;
-  background: conic-gradient(from 20deg, transparent 0deg, rgba(255,255,255,0.10) 25deg, transparent 60deg,
-                             transparent 180deg, rgba(255,255,255,0.07) 205deg, transparent 240deg);
-  mask-image: radial-gradient(circle, transparent 20%, #000 21%, #000 49%, transparent 50%);
+/* Two records framing the hero (hero-records.tsx). Black lacquer with fine grooves and a few track
+   gaps, a light streak across it, a thin bright rim, and a white label with the spindle hole. */
+.hero-records { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.hero-record { position: absolute; top: 50%; width: min(38vw, 42rem); aspect-ratio: 1; border-radius: 9999px;
+  background:
+    conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.16) 18deg, transparent 42deg,
+                   transparent 180deg, rgba(255,255,255,0.12) 198deg, transparent 222deg),
+    repeating-radial-gradient(circle, transparent 0 46.5%, rgba(255,255,255,0.08) 46.5% 47%, transparent 47% 55%,
+                              rgba(255,255,255,0.07) 55% 55.4%, transparent 55.4% 63%, rgba(255,255,255,0.07) 63% 63.4%, transparent 63.4%),
+    repeating-radial-gradient(circle, #070707 0 2px, #0b0b0b 2px 4px),
+    #070707;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.10), 0 30px 80px -20px rgba(0,0,0,0.8); }
+.hero-record--left { left: 0; transform: translate(-46%, -50%); }
+.hero-record--right { right: 0; transform: translate(46%, -50%); }
+.hero-record__label { position: absolute; inset: 34%; border-radius: 9999px; background: #f1efea;
+  box-shadow: 0 0 0 3px #050505; }
+.hero-record__label::after { content: ""; position: absolute; inset: 47%; border-radius: 9999px; background: #050505; }
+@media (max-width: 767px) {
+  .hero-record { width: 92vw; opacity: 0.22; top: 0; }
+  .hero-record--left { display: none; }
+  .hero-record--right { right: 50%; transform: translate(50%, -38%); }
 }
 
 /* Typing caret in the search demo. */
