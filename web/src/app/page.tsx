@@ -45,7 +45,7 @@ export default function Home() {
             <span className="fade-text block pb-2">for vinyl records.</span>
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-muted">
-            Free for developers building record apps. 8.1 million pressings, by barcode, catalog number or artist.
+            8.1 million pressings, by barcode, catalog number or artist.
           </p>
           <a href={`${DOCS}/quickstart`} className="inline-flex items-center gap-2 text-base font-medium text-ink transition hover:text-muted">
             Get started <ExternalIcon />
