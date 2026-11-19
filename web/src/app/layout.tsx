@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
+import { ExternalIcon } from "@/components/external-icon";
 import { LogoMark } from "@/components/logo";
 import "./globals.css";
 import { SmoothScroll } from "@/components/smooth-scroll";
@@ -46,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/#spotlight" className="hover:text-ink">Spotlight</Link>
             </div>
             <div className="flex flex-1 justify-end">
-              <a href={DOCS} className="text-sm font-medium text-ink transition hover:text-muted">Read the docs <span aria-hidden="true">→</span></a>
+              <a href={DOCS} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink transition hover:text-muted">Read the docs <ExternalIcon className="h-3.5 w-3.5" /></a>
             </div>
           </nav>
         </header>

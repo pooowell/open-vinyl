@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { ExternalIcon } from "./external-icon";
 import { Reveal } from "./reveal";
 
 const VD = "https://vd.openvinyl.dev";
@@ -13,7 +14,7 @@ export function Spotlight() {
       </h3>
       <p className="max-w-md text-lg text-muted">Scan your records, keep your collection, and compare it with friends.</p>
       <a href={VD} target="_blank" rel="noopener" className="btn-primary">
-        Open Vinyl Destination <span aria-hidden="true">↗</span>
+        Open Vinyl Destination <ExternalIcon className="h-3.5 w-3.5" />
       </a>
     </Reveal>
   );

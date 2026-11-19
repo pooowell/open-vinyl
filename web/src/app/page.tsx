@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BackToTop } from "@/components/back-to-top";
 import { Examples } from "@/components/examples";
+import { ExternalIcon } from "@/components/external-icon";
 import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Spotlight } from "@/components/spotlight";
@@ -46,10 +47,9 @@ export default function Home() {
           <p className="max-w-xl text-lg leading-relaxed text-muted">
             Look up any record by barcode, catalog number or artist. Over REST, from your terminal, or through your agent.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-6">
-            <a href={`${DOCS}/quickstart`} className="btn-primary">Get started</a>
-            <a href={DOCS} className="text-sm font-medium text-ink transition hover:text-muted">Read the docs <span aria-hidden="true">→</span></a>
-          </div>
+          <a href={DOCS} className="inline-flex items-center gap-2 text-base font-medium text-ink transition hover:text-muted">
+            Read the docs <ExternalIcon />
+          </a>
           <div className="mt-6 w-full"><GetStarted /></div>
         </div>
       </section>
