@@ -84,7 +84,7 @@ export default function Home() {
       </Section>
 
       <Section id="spotlight" eyebrow="Spotlight" title="Built with" muted="Open Vinyl."
-               line="Apps on the same free API you use: one live, one in the works.">
+               line="Apps that run on the same free API you do.">
         <Spotlight />
       </Section>
 
