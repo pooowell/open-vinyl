@@ -41,13 +41,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               open vinyl
             </Link>
             <div className="hidden items-center gap-7 text-sm text-muted md:flex">
-              <Link href="/#start" className="hover:text-ink">Get started</Link>
-              <Link href="/#examples" className="hover:text-ink">Examples</Link>
+              <Link href="/#features" className="hover:text-ink">Features</Link>
               <Link href="/#catalog" className="hover:text-ink">Catalog</Link>
-              <a href={DOCS} className="hover:text-ink">Docs</a>
+              <Link href="/#spotlight" className="hover:text-ink">Spotlight</Link>
             </div>
             <div className="flex flex-1 justify-end">
-              <a href={DOCS} className="btn-primary px-4 py-2">Read the docs</a>
+              <a href={DOCS} className="text-sm font-medium text-ink transition hover:text-muted">Read the docs <span aria-hidden="true">→</span></a>
             </div>
           </nav>
         </header>

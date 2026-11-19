@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BackToTop } from "@/components/back-to-top";
 import { Examples } from "@/components/examples";
 import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
@@ -45,19 +46,15 @@ export default function Home() {
           <p className="max-w-xl text-lg leading-relaxed text-muted">
             Look up any record by barcode, catalog number or artist. Over REST, from your terminal, or through your agent.
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
-            <a href="#start" className="btn-primary">Get started</a>
-            <a href={DOCS} className="btn-ghost">Read the docs</a>
+          <div className="flex flex-wrap items-center justify-center gap-6">
+            <a href={`${DOCS}/quickstart`} className="btn-primary">Get started</a>
+            <a href={DOCS} className="text-sm font-medium text-ink transition hover:text-muted">Read the docs <span aria-hidden="true">→</span></a>
           </div>
+          <div className="mt-6 w-full"><GetStarted /></div>
         </div>
       </section>
 
-      <Section id="start" title="Get started">
-        <GetStarted />
-      </Section>
-
-      <Section id="examples" eyebrow="A closer look" title="Request in." muted="Records out."
-               line="Three real calls to the API, and what each one returns.">
+      <Section id="features" title="Features" line="Three real calls to the API, and what each one returns.">
         <Examples />
       </Section>
 
@@ -88,25 +85,7 @@ export default function Home() {
         <Spotlight />
       </Section>
 
-      <Section id="docs" eyebrow="Documentation" title="Check out" muted="the docs."
-               line="Every endpoint, the CLI, connecting agents, and how the catalog is built.">
-        <Reveal className="grid justify-items-center gap-10">
-          <div className="grid w-full gap-px overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.08] sm:grid-cols-2">
-            {[
-              ["Quickstart", "Your first lookup in one line", "/quickstart"],
-              ["Identify a record", "Barcode → album → exact pressing", "/guides/identify-a-record"],
-              ["Connect an agent", "The MCP server and its tools", "/guides/agents"],
-              ["API reference", "Every endpoint and field", "/api-reference/introduction"],
-            ].map(([title, line, path]) => (
-              <a key={path} href={`${DOCS}${path}`} className="group grid content-start gap-2 bg-bg p-7 transition hover:bg-[#0c0c0e]">
-                <span className="font-medium text-ink">{title} <span className="text-faint transition group-hover:text-ink">→</span></span>
-                <span className="text-[0.9375rem] text-muted">{line}</span>
-              </a>
-            ))}
-          </div>
-          <a href={DOCS} className="btn-primary">Open the docs</a>
-        </Reveal>
-      </Section>
+      <BackToTop />
     </div>
   );
 }
