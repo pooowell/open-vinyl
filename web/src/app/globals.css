@@ -85,9 +85,6 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .hero-records { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .hero-record { position: absolute; top: 50%; width: min(38vw, 42rem); aspect-ratio: 1; border-radius: 9999px; }
 .hero-record__disc { position: absolute; inset: 0; border-radius: 9999px; will-change: transform;
-  /* the spindle hole goes right through, label and all */
-  -webkit-mask-image: radial-gradient(circle closest-side, transparent 4.4%, #000 4.7%);
-  mask-image: radial-gradient(circle closest-side, transparent 4.4%, #000 4.7%);
   animation: hero-spin 14s linear infinite;
   background:
     conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.16) 18deg, transparent 42deg,
@@ -102,7 +99,9 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @media (prefers-reduced-motion: reduce) { .hero-record__disc { animation: none; } }
 .hero-record--left { left: 0; transform: translate(-46%, -50%); }
 .hero-record--right { right: 0; transform: translate(46%, -50%); }
-.hero-record__label { position: absolute; inset: 33%; width: 34%; height: 34%; border-radius: 9999px; }
+.hero-record__label { position: absolute; inset: 34%; border-radius: 9999px; background: #f1efea;
+  box-shadow: 0 0 0 3px #050505; }
+.hero-record__label::after { content: ""; position: absolute; inset: 47%; border-radius: 9999px; background: #050505; }
 /* Phones: the bottom half of one record hangs from the top of the hero, above the headline. */
 @media (max-width: 767px) {
   .hero-record { width: 84vw; top: 0; }
