@@ -52,15 +52,15 @@ export function Examples() {
           <Scene key={step.key}><SearchStep step={step} index={i + 1} total={STEPS.length} /></Scene>
         ) : (
           <Scene key={step.key}><motion.div
-            className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-10 p-6 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
+            className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-5 p-4 sm:gap-10 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
             initial="hidden"
             whileInView="show"
             viewport={{ once: true, amount: 0.35 }}
           >
-            <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+            <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4">
               <span className="font-mono text-sm text-faint">0{i + 1} / 0{STEPS.length}</span>
-              <h3 className="headline text-4xl sm:text-5xl">{step.title}</h3>
-              <p className="max-w-md text-lg text-muted">{step.line}</p>
+              <h3 className="headline text-3xl sm:text-5xl">{step.title}</h3>
+              <p className="max-w-md text-sm text-muted sm:text-lg">{step.line}</p>
               <RequestLine step={step} />
             </motion.div>
             <Panel step={step} />
@@ -72,11 +72,11 @@ export function Examples() {
 }
 
 /** One step as a scene: it pins in the middle of the screen while you scroll, then hands over to the
- *  next, so only one step is on screen at a time. On phones a tall step scrolls normally instead. */
+ *  next, so only one step is on screen at a time. Steps are compact on phones so they fit and pin too. */
 function Scene({ children }: { children: React.ReactNode }) {
   return (
-    <section className="relative md:h-[170vh]">
-      <div className="flex min-h-[calc(100svh-3.5rem)] w-full items-center py-10 md:sticky md:top-14 md:h-[calc(100svh-3.5rem)] md:py-0">
+    <section className="relative h-[170vh]">
+      <div className="sticky top-14 flex h-[calc(100svh-3.5rem)] w-full items-center">
         {children}
       </div>
     </section>
@@ -112,15 +112,15 @@ function SearchStep({ step, index, total }: { step: Step; index: number; total: 
 
   return (
     <motion.div
-      className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-10 p-6 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
+      className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-5 p-4 sm:gap-10 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
       initial="hidden"
       whileInView="show"
       viewport={{ once: true, amount: 0.35 }}
     >
-      <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4">
         <span className="font-mono text-sm text-faint">0{index} / 0{total}</span>
-        <h3 className="headline text-4xl sm:text-5xl">{step.title}</h3>
-        <p className="max-w-md text-lg text-muted">{step.line}</p>
+        <h3 className="headline text-3xl sm:text-5xl">{step.title}</h3>
+        <p className="max-w-md text-sm text-muted sm:text-lg">{step.line}</p>
         <div ref={box} className="card flex items-center gap-3 py-2 pl-4 pr-2" aria-hidden="true">
           <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <span className="min-w-0 flex-1 truncate text-base text-ink">
@@ -155,7 +155,7 @@ function Panel({ step, ready }: { step: Step; ready?: boolean }) {
       <motion.div variants={itemIn} className="border-b border-line px-4 py-3 font-mono text-sm text-muted sm:px-6 sm:text-[0.9375rem]">
         → <span className="text-ink">{step.build}</span>
       </motion.div>
-      <div className="p-4 sm:p-6">
+      <div className="p-3 sm:p-6">
         <Rendered kind={step.key} body={body} />
       </div>
       <motion.div variants={itemIn} className="border-t border-line">
@@ -201,13 +201,13 @@ function Cover({ src, alt, size }: { src: string | null; alt: string; size: stri
 
 function Rows({ albums }: { albums: Album[] }) {
   return (
-    <motion.ul variants={listIn} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <motion.ul variants={listIn} className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4">
       {albums.map((a) => (
-        <motion.li variants={itemIn} key={a.id} className="flex items-center gap-4">
-          <Cover src={a.cover} alt={a.title} size="h-14 w-14 sm:h-16 sm:w-16" />
+        <motion.li variants={itemIn} key={a.id} className="flex items-center gap-3 max-sm:[&:nth-child(n+5)]:hidden sm:gap-4">
+          <Cover src={a.cover} alt={a.title} size="h-10 w-10 sm:h-16 sm:w-16" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base sm:text-lg text-ink">{a.title}</p>
-            <p className="truncate text-sm sm:text-[0.9375rem] text-muted">{[a.artist, a.year].filter(Boolean).join(" · ")}</p>
+            <p className="truncate text-sm sm:text-lg text-ink">{a.title}</p>
+            <p className="truncate text-xs sm:text-[0.9375rem] text-muted">{[a.artist, a.year].filter(Boolean).join(" · ")}</p>
           </div>
           <span className="hidden shrink-0 font-mono sm:inline text-[0.8125rem] sm:text-sm text-faint">{a.vinyl_versions} pressings</span>
         </motion.li>
@@ -227,9 +227,9 @@ type RecordData = {
 
 function RecordPage({ p }: { p: RecordData }) {
   return (
-    <motion.div variants={listIn} className="grid gap-4">
+    <motion.div variants={listIn} className="grid gap-3 sm:gap-4">
       <motion.div variants={itemIn} className="flex items-center gap-4">
-        <Cover src={p.album?.cover ?? null} alt={p.title} size="h-20 w-20 sm:h-24 sm:w-24" />
+        <Cover src={p.album?.cover ?? null} alt={p.title} size="h-14 w-14 sm:h-24 sm:w-24" />
         <div className="min-w-0">
           <p className="text-base sm:text-lg text-ink">{p.title}</p>
           <p className="text-sm sm:text-[0.9375rem] text-muted">{p.artist}</p>
@@ -240,13 +240,16 @@ function RecordPage({ p }: { p: RecordData }) {
       </motion.div>
       <motion.ol variants={fastListIn} className="grid gap-1">
         {(p.tracklist ?? []).map((t) => (
-          <motion.li variants={itemIn} key={`${t.position}-${t.title}`} className="flex gap-3 text-sm sm:text-[0.9375rem]">
+          <motion.li variants={itemIn} key={`${t.position}-${t.title}`} className="flex gap-3 text-sm max-sm:[&:nth-child(n+5)]:hidden sm:text-[0.9375rem]">
             <span className="w-6 shrink-0 font-mono text-faint">{t.position}</span>
             <span className="min-w-0 flex-1 truncate text-ink">{t.title}</span>
             <span className="shrink-0 font-mono text-faint">{t.duration}</span>
           </motion.li>
         ))}
       </motion.ol>
+      {(p.tracklist?.length ?? 0) > 4 && (
+        <motion.p variants={itemIn} className="font-mono text-xs text-faint sm:hidden">+ {(p.tracklist?.length ?? 0) - 4} more tracks</motion.p>
+      )}
     </motion.div>
   );
 }

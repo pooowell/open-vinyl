@@ -4,8 +4,8 @@
    scrolls (all counts captured from the API in src/data/v2.json) until one copy is left, picked out
    by the code etched in its run-out groove. The frame holds while the state advances. */
 
-import { useMotionValueEvent, useScroll } from "motion/react";
-import { memo, useMemo, useRef, useState } from "react";
+import { motion, useMotionValueEvent, useScroll, useSpring, useTransform } from "motion/react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import v2 from "@/data/v2.json";
 import { RequestText } from "./request-text";
 
@@ -20,15 +20,20 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
   const ref = useRef<HTMLElement>(null);
   const [stage, setStage] = useState(0);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  // Six steps across the first 85% of the section; the rest holds on the single copy.
+  // Six steps across the first 85% of the section; the rest holds on the single copy. On phones the
+  // section is taller, so each filter gets more scroll and a flick doesn't skip through them.
   useMotionValueEvent(scrollYProgress, "change", (p) => {
     setStage(Math.max(0, Math.min(STAGES.length - 1, Math.floor((p / 0.85) * STAGES.length))));
   });
   const s = STAGES[stage];
   const last = stage === STAGES.length - 1;
+  // The count runs from one total to the next instead of jumping, so each filter reads as a change.
+  const count = useSpring(STAGES[0].total, { stiffness: 90, damping: 22 });
+  const shown = useTransform(count, (v) => Math.round(v).toLocaleString("en-US"));
+  useEffect(() => { count.set(s.total); }, [count, s.total]);
 
   return (
-    <section id="narrow" ref={ref} data-no-snap className="relative h-[300vh]">
+    <section id="narrow" ref={ref} data-no-snap className="relative h-[560vh] md:h-[360vh]">
       <div className="sticky top-14 flex h-[calc(100svh-3.5rem)] items-center">
         <div className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-6 p-5 sm:p-8 md:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.15fr)] md:gap-12">
           <div className="grid content-start gap-5">
@@ -46,9 +51,16 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
                 <p className="truncate text-sm text-muted">{ALBUM.artist}</p>
               </div>
             </div>
-            <p className="flex justify-between gap-4 border-y border-white/[0.06] py-2 text-[0.8125rem] text-ink md:hidden">
-              <span>{s.label}</span><span className="tabular-nums">{s.total.toLocaleString("en-US")}</span>
-            </p>
+            <div className="grid gap-2 md:hidden">
+              <div className="flex gap-1" aria-hidden="true">
+                {STAGES.slice(1).map((_, i) => (
+                  <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i < stage ? "bg-white" : "bg-white/15"}`} />
+                ))}
+              </div>
+              <p className="flex justify-between gap-4 text-[0.8125rem]">
+                <span className="text-ink">{stage === 0 ? "No filters yet" : `Filter ${stage} of ${STAGES.length - 1}: ${s.label}`}</span>
+              </p>
+            </div>
             <ol className="hidden text-[0.8125rem] md:grid">
               {STAGES.map((f, i) => (
                 <li key={f.label}
@@ -67,7 +79,7 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
 
           <div className="grid content-center gap-5">
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span className="headline text-5xl tabular-nums sm:text-6xl">{s.total.toLocaleString("en-US")}</span>
+              <motion.span className="headline text-5xl tabular-nums sm:text-6xl">{shown}</motion.span>
               <span className="text-muted">{last ? `one pressing: release ${RELEASE}` : "pressings match"}</span>
             </p>
             <Marks lit={s.total} />
