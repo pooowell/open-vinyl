@@ -85,6 +85,9 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .hero-records { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .hero-record { position: absolute; top: 50%; width: min(38vw, 42rem); aspect-ratio: 1; border-radius: 9999px; }
 .hero-record__disc { position: absolute; inset: 0; border-radius: 9999px; will-change: transform;
+  /* the spindle hole goes right through, label and all */
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 4.4%, #000 4.7%);
+  mask-image: radial-gradient(circle closest-side, transparent 4.4%, #000 4.7%);
   animation: hero-spin 14s linear infinite;
   background:
     conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.16) 18deg, transparent 42deg,

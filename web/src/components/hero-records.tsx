@@ -10,21 +10,21 @@ export function HeroRecords() {
   );
 }
 
-/** The label, in the logo's colours: black, a white outer ring, a faint white groove, the white dot as
- *  the spindle, and "open vinyl" printed around it. */
+/** The label, in the logo's colours: black, a white outer ring and a faint white groove, with "open
+ *  vinyl" set like the wordmark and curved over the top. The centre is a real hole (cut in CSS). */
 function Label({ id }: { id: string }) {
   return (
     <svg viewBox="0 0 100 100" className="hero-record__label">
       <defs>
-        <path id={`hero-label-${id}`} d="M 50 50 m -35 0 a 35 35 0 1 1 70 0 a 35 35 0 1 1 -70 0" />
+        {/* starts at the left and runs clockwise over the top, so 25% is the top centre */}
+        <path id={`hero-label-${id}`} d="M 50 50 m -31 0 a 31 31 0 1 1 62 0 a 31 31 0 1 1 -62 0" />
       </defs>
       <circle cx="50" cy="50" r="50" fill="#0b0b0b" />
       <circle cx="50" cy="50" r="45" fill="none" stroke="#f1efea" strokeWidth="2.5" />
-      <circle cx="50" cy="50" r="25" fill="none" stroke="#f1efea" strokeWidth="1.2" opacity=".45" />
-      <circle cx="50" cy="50" r="7" fill="#f1efea" />
-      <text fill="#f1efea" fontSize="8" fontWeight="500" letterSpacing="2.2"
+      <circle cx="50" cy="50" r="20" fill="none" stroke="#f1efea" strokeWidth="1.2" opacity=".45" />
+      <text fill="#f1efea" fontSize="12" fontWeight="500" letterSpacing="-0.2" textAnchor="middle"
             style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif" }}>
-        <textPath href={`#hero-label-${id}`}>OPEN VINYL  ·  OPEN VINYL  ·</textPath>
+        <textPath href={`#hero-label-${id}`} startOffset="25%">open vinyl</textPath>
       </text>
     </svg>
   );
