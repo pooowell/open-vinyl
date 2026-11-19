@@ -35,9 +35,9 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
             <div className="grid gap-4">
               <span className="font-mono text-sm text-faint">0{index} / 0{total}</span>
               <h3 className="headline text-3xl sm:text-4xl">{title}</h3>
-              <p className="max-w-md text-base text-muted">{line}</p>
+              <p className="max-w-md text-sm text-muted sm:text-base">{line}</p>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="hidden items-center gap-4 md:flex">
               {/* Cover Art Archive images are linked, never stored. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {ALBUM.cover && <img src={ALBUM.cover} alt="" className="h-14 w-14 rounded-md object-cover" />}
@@ -46,7 +46,10 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
                 <p className="truncate text-sm text-muted">{ALBUM.artist}</p>
               </div>
             </div>
-            <ol className="grid text-[0.8125rem]">
+            <p className="flex justify-between gap-4 border-y border-white/[0.06] py-2 text-[0.8125rem] text-ink md:hidden">
+              <span>{s.label}</span><span className="tabular-nums">{s.total.toLocaleString("en-US")}</span>
+            </p>
+            <ol className="hidden text-[0.8125rem] md:grid">
               {STAGES.map((f, i) => (
                 <li key={f.label}
                     className={`flex justify-between gap-4 border-b border-white/[0.06] py-1.5 transition-colors duration-300 ${

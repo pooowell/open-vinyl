@@ -109,7 +109,8 @@ button:disabled { opacity: 0.5; cursor: wait; }
 
 /* The record deck (record-deck.tsx): a 3D record fixed at the right edge on wide screens,
    sitting at the top of the page on phones. */
-.record-deck { position: absolute; top: 1rem; right: -62vw; width: 150vw; aspect-ratio: 1; z-index: -1; pointer-events: none; opacity: 0.5; }
+/* Phones: the turntable sits above the hero headline, fully visible. */
+.record-deck { position: absolute; top: 3rem; left: -14vw; width: 128vw; height: 86vw; z-index: -1; pointer-events: none; }
 .record-deck__canvas { position: absolute; inset: 0; }
 .record-deck__caption { position: absolute; left: 12%; top: 12%; font-family: var(--font-geist-mono), monospace; font-size: 0.75rem;
   text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
