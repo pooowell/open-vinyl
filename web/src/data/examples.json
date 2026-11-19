@@ -1,87 +1,90 @@
 {
  "search": {
-  "request": "GET /v1/albums?q=dark+side+of+the+moon&limit=6",
+  "request": "GET /v1/albums?q=radiohead&limit=6",
   "response": {
-   "query": "dark side of the moon",
+   "query": "radiohead",
    "count": 6,
    "albums": [
     {
-     "id": "m10362",
-     "artist": "Pink Floyd",
-     "title": "The Dark Side Of The Moon",
-     "year": 1973,
-     "vinyl_versions": 674,
-     "cover": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818-250.jpg",
+     "id": "m17008",
+     "artist": "Radiohead",
+     "title": "The Bends",
+     "year": 1995,
+     "vinyl_versions": 26,
+     "cover": "https://coverartarchive.org/release/3e8e8360-aaa6-464e-831f-2cb0e1fdcf87/27724277291-250.jpg",
      "genres": [
       "Rock"
      ],
      "score": 1.0,
-     "url": "/v1/albums/m10362"
+     "url": "/v1/albums/m17008"
     },
     {
-     "id": "m81102",
-     "artist": "Dune (3)",
-     "title": "Dark Side Of The Moon",
-     "year": 1999,
-     "vinyl_versions": 5,
-     "cover": null,
-     "genres": [
-      "Electronic"
-     ],
-     "score": 1.0,
-     "url": "/v1/albums/m81102"
-    },
-    {
-     "id": "m208261",
-     "artist": "Pink Floyd",
-     "title": "The Dark Side Of The Moon (Live At Wembley 1974)",
-     "year": 2023,
-     "vinyl_versions": 50,
-     "cover": "https://coverartarchive.org/release/f28ddb53-6e6d-493a-8a92-620ba27854ce/37089502040-250.jpg",
-     "genres": [
-      "Rock"
-     ],
-     "score": 1.0,
-     "url": "/v1/albums/m208261"
-    },
-    {
-     "id": "m125017",
-     "artist": "Ernesto Vs. Bastian",
-     "title": "Dark Side Of The Moon",
-     "year": 2005,
+     "id": "m21501",
+     "artist": "Radiohead",
+     "title": "Kid A",
+     "year": 2000,
      "vinyl_versions": 19,
-     "cover": null,
+     "cover": "https://coverartarchive.org/release/59cc4c93-7b71-4ef4-a7aa-60b37f881a79/21047411414-250.jpg",
      "genres": [
-      "Electronic"
+      "Electronic",
+      "Rock"
      ],
      "score": 1.0,
-     "url": "/v1/albums/m125017"
+     "url": "/v1/albums/m21501"
     },
     {
-     "id": "m3263887",
-     "artist": "Roger Waters",
-     "title": "The Dark Side Of The Moon Redux",
-     "year": 2023,
-     "vinyl_versions": 13,
-     "cover": "https://coverartarchive.org/release/ab839df4-5762-49f3-8e50-dea23c892e5d/37408656160-250.jpg",
+     "id": "m21491",
+     "artist": "Radiohead",
+     "title": "OK Computer",
+     "year": 1997,
+     "vinyl_versions": 42,
+     "cover": "https://coverartarchive.org/release/839966ab-7612-447c-b805-2a36b3e18aa5/32573818398-250.jpg",
+     "genres": [
+      "Electronic",
+      "Rock"
+     ],
+     "score": 1.0,
+     "url": "/v1/albums/m21491"
+    },
+    {
+     "id": "m21520",
+     "artist": "Radiohead",
+     "title": "In Rainbows",
+     "year": 2007,
+     "vinyl_versions": 29,
+     "cover": "https://coverartarchive.org/release/a58f4eb2-9829-37d5-b46c-e8163038e0f5/3559497964-250.jpg",
+     "genres": [
+      "Electronic",
+      "Rock"
+     ],
+     "score": 1.0,
+     "url": "/v1/albums/m21520"
+    },
+    {
+     "id": "m13344",
+     "artist": "Radiohead",
+     "title": "Pablo Honey",
+     "year": 1993,
+     "vinyl_versions": 35,
+     "cover": "https://coverartarchive.org/release/b1a9b282-7f04-4d14-9aea-bcd2b33e3156/8898975548-250.jpg",
      "genres": [
       "Rock"
      ],
      "score": 1.0,
-     "url": "/v1/albums/m3263887"
+     "url": "/v1/albums/m13344"
     },
     {
-     "id": "m241225",
-     "artist": "The Flaming Lips",
-     "title": "The Dark Side Of The Moon",
-     "year": 2009,
-     "vinyl_versions": 5,
-     "cover": "https://coverartarchive.org/release/f8789224-bb31-3d91-ac63-0c31cd39c0e6/34256245809-250.jpg",
+     "id": "m21481",
+     "artist": "Radiohead",
+     "title": "Creep",
+     "year": 1992,
+     "vinyl_versions": 11,
+     "cover": "https://coverartarchive.org/release/e8c069b9-5ac3-48f5-93ba-c6e02db81b08/33304403262-250.jpg",
      "genres": [
       "Rock"
      ],
      "score": 1.0,
-     "url": "/v1/albums/m241225"
+     "url": "/v1/albums/m21481"
     }
    ]
   }
@@ -303,9 +306,9 @@
   }
  },
  "pressing": {
-  "request": "GET /v1/pressings/7722180",
+  "request": "GET /v1/pressings/367104",
   "response": {
-   "id": 7722180,
+   "id": 367104,
    "album": {
     "id": "m10362",
     "artist": "Pink Floyd",
@@ -322,9 +325,11 @@
     "reason": null
    },
    "ids": {
-    "discogs_release": 7722180,
+    "discogs_release": 367104,
     "musicbrainz_releases": [],
-    "wikidata": []
+    "wikidata": [
+     "Q113090678"
+    ]
    },
    "artist": "Pink Floyd",
    "title": "The Dark Side Of The Moon",
@@ -335,17 +340,16 @@
     }
    ],
    "country": "US",
-   "released": "1973",
+   "released": "1973-03-01",
    "format": [
     {
      "name": "Vinyl",
      "qty": 1,
      "descriptions": [
       "LP",
-      "Album",
-      "Stereo"
+      "Album"
      ],
-     "text": "1st State Wly Jacksonville"
+     "text": "Winchester Pressing, Wly Mastering, Gatefold"
     }
    ],
    "identifiers": {
@@ -353,126 +357,118 @@
     "barcode_source": null,
     "runouts": [
      {
-      "value": "SMAS-1-11163",
-      "where": "Side A label matrix"
+      "value": "(SMAS-1-11163)",
+      "where": "Center label A-side"
      },
      {
-      "value": "SMAS-2-11163",
-      "where": "Side B label matrix"
+      "value": "(SMAS-2-11163)",
+      "where": "Center label B-side"
      },
      {
-      "value": "SMAS1 11163 F1 #4 Wly 0",
-      "where": "Side A runout (variant 1)"
+      "value": "SMAS-1-11163-F4 ─◁",
+      "where": "A-Side runout, var. 1"
      },
      {
-      "value": "SMAS2 11163 F1 #2 Wly 0",
-      "where": "Side B runout (variant 1)"
+      "value": "SMAS-2-11163-F4 ─◁ Wly",
+      "where": "B-Side runout, var. 1"
      },
      {
-      "value": "SMAS 1 11163 F1 #5  Wly",
-      "where": "Side A runout (variant 2)"
+      "value": "SMAS-1-11163-F18 #5 ─◁",
+      "where": "A-Side runout, var. 2"
      },
      {
-      "value": "SMAS 2 11163 F2 #1 0 Wly",
-      "where": "Side B runout (variant 2)"
+      "value": "SMAS-2-11163-F3 #2 ─◁ Wly",
+      "where": "B-Side runout, var. 2"
      },
      {
-      "value": "SMAS 1 11163 F1 #5 0 Wly",
-      "where": "Side A runout (variant 3)"
+      "value": "SMAS-1-11163-F4#2 ─◁",
+      "where": "A-Side runout, var. 3"
      },
      {
-      "value": "SMAS 2 11163 F1 #2 Wly 0",
-      "where": "Side B runout (variant 3)"
+      "value": "SMAS-2-11163-F4#2 ─◁ Wly",
+      "where": "B-Side runout, var. 3"
      },
      {
-      "value": "SMAS1 11163 F1 #3 Wly 0",
-      "where": "Side A runout (variant 4)"
+      "value": "SMAS-1-11163-F4#2 ─◁",
+      "where": "A-Side runout, var. 4"
      },
      {
-      "value": "SMAS2 11163 F2 #2 Wly 0",
-      "where": "Side B runout (variant 4)"
+      "value": "SMAS-2-11163-F3#2 ─◁ Wly",
+      "where": "B-Side runout, var. 4"
      },
      {
-      "value": "SMAS 1 11163 F17 2 #1 0",
-      "where": "Side A runout (variant 5)"
+      "value": "SMAS-1-11163-F18#3 ─◁",
+      "where": "A-Side runout, var. 5"
      },
      {
-      "value": "SMAS 2 11163 F2 2 #2 wly 0",
-      "where": "Side B runout (variant 5)"
+      "value": "SMAS-2-11163-F3#2 ─◁ Wly",
+      "where": "B-Side runout, var. 5"
      },
      {
-      "value": "SMAS 1 11163 F20 #1 0",
-      "where": "Side A runout (variant 6)"
+      "value": "SMAS-1-11163-F18 ─◁",
+      "where": "A-Side runout, var. 6"
      },
      {
-      "value": "SMAS 2 11163 F12 #2 Wly 0",
-      "where": "Side B runout (variant 6)"
+      "value": "SMAS-2-11163-F4 ─◁ Wly",
+      "where": "B-Side runout, var. 6"
      },
      {
-      "value": "SMAS 1-11163 F2 #1 0 Wly",
-      "where": "Side A runout (variant 7)"
+      "value": "SMAS-1-11163-F18#2 ─◁",
+      "where": "A-Side runout, var. 8"
      },
      {
-      "value": "SMAS 2 11163 F2 #1 Wly 0",
-      "where": "Side B runout (variant 7)"
+      "value": "SMAS-2-11163-F4 ─◁ Wly",
+      "where": "B-Side runout, var. 8"
      },
      {
-      "value": "SMAS 1 11163 F17 2 #1 0",
-      "where": "Side A runout (variant 8)"
+      "value": "SMAS-1-11163-F18 #5 ─◁",
+      "where": "A-Side runout, var. 9"
      },
      {
-      "value": "SMAS 2 11163 F2 2 #3 wly 0",
-      "where": "Side B runout (variant 8)"
+      "value": "SMAS-2-11163-F4 11 ─◁ Wly",
+      "where": "B-Side runout, var. 9"
      },
      {
-      "value": "SMAS 1 11163 F1 #3 0 Wly",
-      "where": "Side A runout (variant 9)"
+      "value": "SMAS-1-11163-F4 ─◁",
+      "where": "A-Side runout, var. 11"
      },
      {
-      "value": "SMAS 2 11163 F2 #3 Wly 0",
-      "where": "Side B runout (variant 9)"
+      "value": "SMAS-2-11163-F4 #2 ─◁ Wly",
+      "where": "B-Side runout, var. 11"
      },
      {
-      "value": "SMAS 1 11163 F2 #1 Wly 0",
-      "where": "Side A runout (variant 10)"
+      "value": "SMAS-1-11163-F18 #2",
+      "where": "A-Side runout, var. 13"
      },
      {
-      "value": "SMAS 2 11163 F2 #4 Wly 0",
-      "where": "Side B runout (variant 10)"
+      "value": "SMAS-2-11163-F3 #2 ─◁ Wly",
+      "where": "B-Side runout, var. 13"
      },
      {
-      "value": "SMAS 1 11163 F20 #2 0",
-      "where": "Side A runout (variant 11)"
+      "value": "SMAS-1-11163-F3 #2 Wly ─◁",
+      "where": "A-Side runout, var. 16"
      },
      {
-      "value": "SMAS 2 11163 F12 #1 Wly 0",
-      "where": "Side B runout (variant 11)"
-     },
-     {
-      "value": "SMAS 1 11163 F1 #5 0 Wly",
-      "where": "Side A runout (variant 12)"
-     },
-     {
-      "value": "SMAS 2 11163 F1 #4 Wly 0",
-      "where": "Side B runout (variant 12)"
+      "value": "SMAS-2-11163-F4 Wly ─◁",
+      "where": "B-Side runout, var. 16"
      }
     ],
     "other": [
      {
       "type": "Pressing Plant ID",
-      "value": "0",
+      "value": "─◁",
       "where": null
      }
     ]
    },
    "manufacturing": [
     {
-     "role": "Manufactured By",
+     "role": "Distributed By",
      "name": "Capitol Records, Inc.",
      "discogs_id": 87317
     },
     {
-     "role": "Distributed By",
+     "role": "Manufactured By",
      "name": "Capitol Records, Inc.",
      "discogs_id": 87317
     },
@@ -483,16 +479,11 @@
     },
     {
      "role": "Pressed By",
-     "name": "Capitol Records Pressing Plant, Jacksonville",
-     "discogs_id": 314605
+     "name": "Capitol Records Pressing Plant, Winchester",
+     "discogs_id": 313656
     },
     {
-     "role": "Made By",
-     "name": "Shorewood Packaging",
-     "discogs_id": 287560
-    },
-    {
-     "role": "Mastered By [Vinyl]",
+     "role": "Lacquer Cut By",
      "name": "Wally Traugott",
      "discogs_id": 360250
     }
@@ -511,52 +502,52 @@
     {
      "position": "A1",
      "title": "Speak To Me",
-     "duration": "1:30"
+     "duration": null
     },
     {
      "position": "A2",
      "title": "Breathe",
-     "duration": "2:43"
+     "duration": null
     },
     {
      "position": "A3",
      "title": "On The Run",
-     "duration": "3:30"
+     "duration": null
     },
     {
      "position": "A4",
      "title": "Time",
-     "duration": "6:53"
+     "duration": null
     },
     {
      "position": "A5",
      "title": "The Great Gig In The Sky",
-     "duration": "4:15"
+     "duration": null
     },
     {
      "position": "B1",
      "title": "Money",
-     "duration": "6:30"
+     "duration": null
     },
     {
      "position": "B2",
      "title": "Us And Them",
-     "duration": "7:34"
+     "duration": null
     },
     {
      "position": "B3",
      "title": "Any Colour You Like",
-     "duration": "3:24"
+     "duration": null
     },
     {
      "position": "B4",
      "title": "Brain Damage",
-     "duration": "3:50"
+     "duration": null
     },
     {
      "position": "B5",
      "title": "Eclipse",
-     "duration": "1:45"
+     "duration": null
     }
    ],
    "images": [
@@ -568,7 +559,7 @@
     }
    ],
    "links": {
-    "discogs": "https://www.discogs.com/release/7722180",
+    "discogs": "https://www.discogs.com/release/367104",
     "musicbrainz": []
    },
    "derived": [
@@ -591,7 +582,7 @@
     "images": "links to the Cover Art Archive; images are not CC0 and are not stored",
     "derived": "rules and their measured precision: GET /v1/derived/rules"
    },
-   "notes": "This is the 1st Pressing Jacksonville/Wly variant as indicated by:\n• Labels have \"MFD. BY CAPITOL...\" perimeter text from 8:00 to 4:00 position\n• Labels do NOT have any \"rights reserved\" statement\n• NO \"ᴍᴀsᴛᴇʀᴇᴅ ʙʏ ᴄᴀᴘɪᴛᴏʟ\" stamp in runouts\n• \"wly\" in runouts denotes that it was mastered by Wally Traugott. Another variant was mastered by Ken Perry with \"KP\" in runout etchings, found here: [r17057781]\n\nSome copies of gatefold covers have a round black DSOTM sticker on the shrink wrap (see pic).\n\nJacksonville pressing as indicated by \"0\" stamped in the runout areas.\n\nRecorded at Abbey Road Studios, London between June 1972 and January 1973.\n\nManufactured by Capitol Records Inc., a subsidiary of Capitol Industries, Inc., U.S.A.\n\n\"Interpak TM Pats. Pending\" gatefold sleeve made by Shorewood Packaging, Inc.\n\nIncludes two posters, each with their own catalog number (11163-1 and 11163-2), and two stickers.\n\n℗ 1973 The Gramophone Company Ltd.\n\nNote on Credits:\nThough credited for the entire album, Barry St. John, Doris Troy, Lesley Duncan, and Liza Strike perform backing vocals only on tracks A4, B2, B4, and B5."
+   "notes": "\"─◁\" in runouts denotes a [l313656] pressing.\n\"Wly\" in runouts denotes that it was mastered by Wally Traugott.\n[r=8136235] is another Winchester pressing, but has \"KP\" in runouts, denoting it was mastered by Ken Perry.\n\nRecorded at Abbey Road Studios, London between June 1972 and January 1973.\nManufactured by Capitol Records Inc., a subsidiary of Capitol Industries, Inc., U.S.A.\n\nOriginal release included two posters and two stickers, each sticker with their own catalog number (11163-1 and 11163-2), \nThis is the 1st issue with \"INTERPAK™ Pats. Pending\" in the bottom right corner inside the gatefold.\n\nSome copies of gatefold covers have a round black DSOTM sticker on the shrink wrap (see pic).\n\n℗ 1973 The Gramophone Company Ltd.\n\nNote on Credits:\nThough credited for the entire album, Barry St. John, Doris Troy, Lesley Duncan, and Liza Strike perform backing vocals only on tracks A4, B2, B4, and B5.\n\nEarly releases came with a hype sticker that did not have “Printed in U.S.A” (see photo) Later pressings added that text.\n\nBaOI Detail:\nVariant 9: the string '11' which follows the string 'F4' on the B Side run out is a subscript on F4."
   }
  }
 }

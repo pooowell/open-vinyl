@@ -4,8 +4,7 @@ import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Spotlight } from "@/components/spotlight";
 import { Stats } from "@/components/stats";
-import { Diag } from "@/components/diag";
-import { RecordDeck } from "@/components/record-deck";
+import { VinylBackground } from "@/components/vinyl-background";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
 
@@ -33,13 +32,12 @@ const USES = [
 
 export default function Home() {
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-x-clip pb-24 lg:pr-[min(28vw,30rem)]">
-      <RecordDeck />
-      <Diag />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-32 pb-24 sm:gap-40">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
-      <section id="top" className="relative isolate mx-auto grid min-h-[88svh] w-full max-w-6xl grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-[84vw] pb-10 text-center sm:px-8 lg:place-items-start lg:content-center lg:pt-10 lg:pb-0 lg:text-left">
-        <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7 lg:justify-items-start">
+      <section className="relative isolate grid min-h-[88svh] grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-10 text-center sm:px-8">
+        <VinylBackground />
+        <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7">
           <h1 className="headline text-[3.25rem] sm:text-7xl lg:text-8xl">
             <span className="block">The free vinyl</span>
             <span className="fade-text block pb-2">record API.</span>
@@ -47,7 +45,7 @@ export default function Home() {
           <p className="max-w-xl text-lg leading-relaxed text-muted">
             Look up any record by barcode, catalog number or artist. Over REST, from your terminal, or through your agent.
           </p>
-          <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
+          <div className="flex flex-wrap justify-center gap-3">
             <a href="#start" className="btn-primary">Get started</a>
             <a href={DOCS} className="btn-ghost">Read the docs</a>
           </div>
@@ -58,8 +56,8 @@ export default function Home() {
         <GetStarted />
       </Section>
 
-      <Section id="examples" story eyebrow="A closer look" title="Request in." muted="Records out."
-               line="Find the album, identify your copy, open the pressing. Real responses from the API.">
+      <Section id="examples" eyebrow="A closer look" title="Request in." muted="Records out."
+               line="Three real calls to the API, and what each one returns.">
         <Examples />
       </Section>
 
@@ -68,7 +66,7 @@ export default function Home() {
         <Stats />
       </Section>
 
-      <Section id="uses" eyebrow="Use cases" title="What you can build" muted="with it." line="One API for the records people actually hold.">
+      <Section eyebrow="Use cases" title="What you can build" muted="with it." line="One API for the records people actually hold.">
         <Reveal className="grid gap-px overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.08] sm:grid-cols-2 lg:grid-cols-3">
           {USES.map((u) => (
             <div key={u.title} className="grid content-start gap-3 bg-bg p-7">
@@ -113,16 +111,12 @@ export default function Home() {
   );
 }
 
-/** A section as one scene: at least a screen tall, its content centred, so the page reads as a scroll
- *  story. `story` sections (the examples) give their heading a scene of its own and let the steps,
- *  which are scenes themselves, follow. */
-function Section({ id, eyebrow, title, muted, line, story, children }: {
-  id?: string; eyebrow?: string; title: string; muted?: string; line?: string; story?: boolean; children: ReactNode;
+function Section({ id, eyebrow, title, muted, line, children }: {
+  id?: string; eyebrow?: string; title: string; muted?: string; line?: string; children: ReactNode;
 }) {
   return (
-    <section id={id} className={`mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 px-5 sm:px-8 ${
-      story ? "" : "min-h-[calc(100svh-3.5rem)] content-center py-16"}`}>
-      <Reveal className={`grid grid-cols-[minmax(0,1fr)] justify-items-center gap-4 text-center ${story ? "min-h-[60svh] content-center" : ""}`}>
+    <section id={id} className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] scroll-mt-24 gap-10 px-5 sm:px-8">
+      <Reveal className="grid grid-cols-[minmax(0,1fr)] justify-items-center gap-4 text-center">
         {eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <h2 className="headline text-4xl sm:text-6xl">
           {title}{muted && <> <span className="text-faint">{muted}</span></>}
