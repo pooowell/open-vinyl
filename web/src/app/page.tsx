@@ -41,14 +41,14 @@ export default function Home() {
         <HeroRecords />
         <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7">
           <h1 className="headline text-[3.25rem] sm:text-7xl lg:text-8xl">
-            <span className="block">Identify any</span>
-            <span className="fade-text block pb-2">vinyl record.</span>
+            <span className="block">The open API</span>
+            <span className="fade-text block pb-2">for vinyl records.</span>
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-muted">
-            A free API for 8.1 million pressings. Barcode, catalog number or artist in; the exact record out.
+            Free for developers building record apps. 8.1 million pressings, by barcode, catalog number or artist.
           </p>
-          <a href={DOCS} className="inline-flex items-center gap-2 text-base font-medium text-ink transition hover:text-muted">
-            Read the docs <ExternalIcon />
+          <a href={`${DOCS}/quickstart`} className="inline-flex items-center gap-2 text-base font-medium text-ink transition hover:text-muted">
+            Get started <ExternalIcon />
           </a>
           <div className="mt-6 w-full"><GetStarted /></div>
         </div>
