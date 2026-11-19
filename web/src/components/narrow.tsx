@@ -7,6 +7,7 @@
 import { useMotionValueEvent, useScroll } from "motion/react";
 import { memo, useMemo, useRef, useState } from "react";
 import v2 from "@/data/v2.json";
+import { RequestText } from "./request-text";
 
 const ALBUM = v2.album as { title: string; artist: string; cover: string | null; vinyl_versions: number };
 const STAGES = [
@@ -58,7 +59,7 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
                 </li>
               ))}
             </ol>
-            <code className="one-line font-mono text-xs text-muted">{s.request}</code>
+            <RequestText text={s.request} className="min-h-[3.25em]" />
           </div>
 
           <div className="grid content-center gap-5">

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
 import { Narrow } from "./narrow";
+import { RequestText } from "./request-text";
 
 type Album = { id: string; artist: string | null; title: string; year: number | null; vinyl_versions: number; cover: string | null };
 
@@ -74,7 +75,7 @@ export function Examples() {
 
 /** The request, as one plain line (the same style as the Identify step). */
 function RequestLine({ step }: { step: Step }) {
-  return <code className="one-line font-mono text-xs text-muted">{data[step.key as "search" | "pressing"].request}</code>;
+  return <RequestText text={data[step.key as "search" | "pressing"].request} />;
 }
 
 const QUERY = "dark side of the moon";
