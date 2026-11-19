@@ -6,3 +6,8 @@ data/*
 !data/.gitkeep
 .vercel
 .env*
+
+# scroll-craft verification artifacts
+scrollcraft/builds/*/node_modules/
+scrollcraft/builds/*/lab/
+scrollcraft/builds/*/package-lock.json

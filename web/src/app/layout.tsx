@@ -4,6 +4,7 @@ import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
 import { LogoMark } from "@/components/logo";
 import "./globals.css";
+import { SiteOnly } from "@/components/site-only";
 import { SmoothScroll } from "@/components/smooth-scroll";
 
 export const metadata: Metadata = {
@@ -31,35 +32,39 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
       <body className="relative isolate flex min-h-full flex-col">
-        <SmoothScroll />
-        <div className="backdrop" aria-hidden="true" />
-        <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-bg/85 backdrop-blur-md">
-          <nav className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3.5 sm:px-8">
-            <Link href="/" className="flex flex-1 items-center gap-2.5 font-medium tracking-tight text-ink">
-              <LogoMark className="h-5 w-5" />
-              open vinyl
-            </Link>
-            <div className="hidden items-center gap-7 text-sm text-muted md:flex">
-              <Link href="/#start" className="hover:text-ink">Get started</Link>
-              <Link href="/#examples" className="hover:text-ink">Examples</Link>
-              <Link href="/#catalog" className="hover:text-ink">Catalog</Link>
-              <a href={DOCS} className="hover:text-ink">Docs</a>
-            </div>
-            <div className="flex flex-1 justify-end">
-              <a href={DOCS} className="btn-primary px-4 py-2">Read the docs</a>
-            </div>
-          </nav>
-        </header>
+        <SiteOnly>
+          <SmoothScroll />
+          <div className="backdrop" aria-hidden="true" />
+          <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-bg/85 backdrop-blur-md">
+            <nav className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3.5 sm:px-8">
+              <Link href="/" className="flex flex-1 items-center gap-2.5 font-medium tracking-tight text-ink">
+                <LogoMark className="h-5 w-5" />
+                open vinyl
+              </Link>
+              <div className="hidden items-center gap-7 text-sm text-muted md:flex">
+                <Link href="/#start" className="hover:text-ink">Get started</Link>
+                <Link href="/#examples" className="hover:text-ink">Examples</Link>
+                <Link href="/#catalog" className="hover:text-ink">Catalog</Link>
+                <a href={DOCS} className="hover:text-ink">Docs</a>
+              </div>
+              <div className="flex flex-1 justify-end">
+                <a href={DOCS} className="btn-primary px-4 py-2">Read the docs</a>
+              </div>
+            </nav>
+          </header>
+        </SiteOnly>
         <main className="flex-1">{children}</main>
-        <footer className="border-t border-white/[0.06]">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-faint sm:px-8">
-            <span className="flex items-center gap-2"><LogoMark className="h-4 w-4" /> © 2026 Open Vinyl</span>
-            <span className="flex gap-6">
-              <a href={DOCS} className="hover:text-ink">Docs</a>
-              <Link href="/terms" className="hover:text-ink">Terms</Link>
-            </span>
-          </div>
-        </footer>
+        <SiteOnly>
+          <footer className="border-t border-white/[0.06]">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-faint sm:px-8">
+              <span className="flex items-center gap-2"><LogoMark className="h-4 w-4" /> © 2026 Open Vinyl</span>
+              <span className="flex gap-6">
+                <a href={DOCS} className="hover:text-ink">Docs</a>
+                <Link href="/terms" className="hover:text-ink">Terms</Link>
+              </span>
+            </div>
+          </footer>
+        </SiteOnly>
       </body>
     </html>
   );

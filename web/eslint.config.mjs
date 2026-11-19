@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party scroll-craft engine, copied in unedited by design.
+    "src/app/v2/engine/**",
   ]),
 ]);
 

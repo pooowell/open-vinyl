@@ -1,6 +1,7 @@
 "use client";
 
 import Lenis from "lenis";
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 const SNAP_RANGE = 0.35; // snap when a section's centre is within 35% of the screen height of the middle
@@ -13,7 +14,10 @@ const USER_MS = 800;     // only snap after scrolling the reader did (wheel, tou
  * read through them without being pulled back. Off with reduced motion.
  */
 export function SmoothScroll() {
+  const path = usePathname();
   useEffect(() => {
+    // /v2 runs its own scroll engine; two smoothers on one page fight each other.
+    if (path?.startsWith("/v2")) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const lenis = new Lenis({ lerp: 0.09, smoothWheel: true });
@@ -71,6 +75,6 @@ export function SmoothScroll() {
       window.removeEventListener("touchend", touchEnd);
       lenis.destroy();
     };
-  }, []);
+  }, [path]);
   return null;
 }
