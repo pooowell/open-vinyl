@@ -63,7 +63,7 @@ export default function Home() {
         <Stats />
       </Section>
 
-      <Section eyebrow="Use cases" title="What you can build" muted="with it." line="One API for the records people actually hold.">
+      <Section eyebrow="Use cases" title="What you can build" muted="with it.">
         <Reveal className="grid gap-px overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.08] sm:grid-cols-2 lg:grid-cols-3">
           {USES.map((u) => (
             <div key={u.title} className="grid content-start gap-3 bg-bg p-7">
