@@ -4,14 +4,14 @@ import { AnimatePresence, MotionConfig, motion, type Variants } from "motion/rea
 import { useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
+import { Narrow } from "./narrow";
 
 type Album = { id: string; artist: string | null; title: string; year: number | null; vinyl_versions: number; cover: string | null };
-type Pressing = { id: number; country: string | null; year: number | null; label: { name: string; catno: string | null }[]; format: string[] };
 
 const STEPS = [
-  { key: "search", title: "Search", line: "Find any album by artist or title.", build: "rows of records" },
-  { key: "barcode", title: "Scan a barcode", line: "One barcode in. The album out, with every pressing it could be.", build: "which pressing is it?" },
-  { key: "pressing", title: "Open a pressing", line: "Everything about one copy: where, when, and the tracklist.", build: "a record page" },
+  { key: "search", title: "Search", line: "Find the album by artist or title.", build: "rows of records" },
+  { key: "identify", title: "Identify your copy", line: "Scan the barcode if the sleeve has one. A 1973 pressing doesn't, so narrow it down.", build: "" },
+  { key: "pressing", title: "Open the pressing", line: "Everything about that one copy: where it was pressed, who cut it, and the tracklist.", build: "a record page" },
 ] as const;
 type Key = (typeof STEPS)[number]["key"];
 type Step = (typeof STEPS)[number];
@@ -45,7 +45,9 @@ export function Examples() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-        {STEPS.map((step, i) => (
+        {STEPS.map((step, i) => step.key === "identify" ? (
+          <Narrow key={step.key} index={i + 1} total={STEPS.length} title={step.title} line={step.line} />
+        ) : (
           <motion.div
             key={step.key}
             data-snap
@@ -69,7 +71,7 @@ export function Examples() {
 }
 
 function RequestLine({ step }: { step: Step }) {
-  const [method, ...rest] = data[step.key].request.split(" ");
+  const [method, ...rest] = data[step.key as "search" | "pressing"].request.split(" ");
   return (
     <div className="card grid overflow-hidden">
       <code className="one-line px-4 py-3 font-mono text-sm text-ink sm:px-5 sm:text-base">
@@ -84,7 +86,7 @@ function RequestLine({ step }: { step: Step }) {
 
 function Panel({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
-  const body = data[step.key].response as unknown as Record<string, unknown>;
+  const body = data[step.key as "search" | "pressing"].response as unknown as Record<string, unknown>;
   return (
     <motion.div variants={panelIn} className="card w-full overflow-hidden">
       <motion.div variants={itemIn} className="border-b border-line px-4 py-3 font-mono text-sm text-muted sm:px-6 sm:text-[0.9375rem]">
@@ -120,10 +122,6 @@ function Rendered({ kind, body }: { kind: Key; body: Record<string, unknown> }) 
     const albums = (body.albums ?? []) as Album[];
     return albums.length ? <Rows albums={albums} /> : empty;
   }
-  if (kind === "barcode") {
-    const album = ((body.albums ?? []) as (Album & { pressings: { matched: number; items: Pressing[] } })[])[0];
-    return album ? <WhichPressing album={album} /> : empty;
-  }
   return body.title ? <RecordPage p={body as unknown as RecordData} /> : empty;
 }
 
@@ -152,29 +150,6 @@ function Rows({ albums }: { albums: Album[] }) {
         </motion.li>
       ))}
     </motion.ul>
-  );
-}
-
-function WhichPressing({ album }: { album: Album & { pressings: { matched: number; items: Pressing[] } } }) {
-  return (
-    <motion.div variants={listIn} className="grid gap-4">
-      <motion.div variants={itemIn} className="flex items-center gap-4">
-        <Cover src={album.cover} alt={album.title} size="h-20 w-20 sm:h-24 sm:w-24" />
-        <div className="min-w-0">
-          <p className="text-base sm:text-lg text-ink">{album.title}</p>
-          <p className="text-sm sm:text-[0.9375rem] text-muted">{album.artist} · {album.year}</p>
-          <p className="mt-1 font-mono text-[0.8125rem] sm:text-sm text-faint">this barcode is on {album.pressings.matched} pressings</p>
-        </div>
-      </motion.div>
-      <motion.ul variants={listIn} className="grid divide-y divide-line rounded-md border border-line">
-        {album.pressings.items.map((p) => (
-          <motion.li variants={itemIn} key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2">
-            <span className="text-sm sm:text-[0.9375rem] text-ink">{[p.country, p.year ?? "undated"].filter(Boolean).join(" ")}</span>
-            <span className="font-mono text-[0.8125rem] sm:text-sm text-muted">{p.label[0] ? `${p.label[0].name} ${p.label[0].catno ?? ""}` : ""}</span>
-          </motion.li>
-        ))}
-      </motion.ul>
-    </motion.div>
   );
 }
 

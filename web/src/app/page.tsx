@@ -4,7 +4,6 @@ import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Spotlight } from "@/components/spotlight";
 import { Stats } from "@/components/stats";
-import { Narrow } from "@/components/narrow";
 import { RecordDeck } from "@/components/record-deck";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
@@ -57,14 +56,8 @@ export default function Home() {
         <GetStarted />
       </Section>
 
-      <Section eyebrow="One album" title="674 pressings." muted="One copy."
-               line="Every pressing of The Dark Side of the Moon, narrowed with real filters until one is left.">
-        <span className="sr-only">Scroll to narrow the pressings.</span>
-      </Section>
-      <div className="-mt-24 sm:-mt-32"><Narrow /></div>
-
       <Section id="examples" eyebrow="A closer look" title="Request in." muted="Records out."
-               line="Three real calls to the API, and what each one returns.">
+               line="Find the album, identify your copy, open the pressing. Real responses from the API.">
         <Examples />
       </Section>
 

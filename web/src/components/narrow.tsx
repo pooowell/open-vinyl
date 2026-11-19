@@ -15,7 +15,7 @@ const STAGES = [
 ];
 const RELEASE = (v2.runout.top as { id: number }).id;
 
-export function Narrow() {
+export function Narrow({ index, total, title, line }: { index: number; total: number; title: string; line: string }) {
   const ref = useRef<HTMLElement>(null);
   const [stage, setStage] = useState(0);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
@@ -27,10 +27,15 @@ export function Narrow() {
   const last = stage === STAGES.length - 1;
 
   return (
-    <section id="narrow" ref={ref} className="relative h-[320vh]" aria-label="Narrow an album down to one pressing">
+    <section id="narrow" ref={ref} className="relative h-[300vh]">
       <div className="sticky top-0 flex h-[100svh] items-center">
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 sm:px-8 md:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.2fr)] md:gap-12">
-          <div className="panel grid content-start gap-5 p-6 sm:p-7">
+        <div className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-8 p-6 sm:p-10 md:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.15fr)] md:gap-12">
+          <div className="grid content-start gap-5">
+            <div className="grid gap-4">
+              <span className="font-mono text-sm text-faint">0{index} / 0{total}</span>
+              <h3 className="headline text-4xl sm:text-5xl">{title}</h3>
+              <p className="max-w-md text-lg text-muted">{line}</p>
+            </div>
             <div className="flex items-center gap-4">
               {/* Cover Art Archive images are linked, never stored. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}

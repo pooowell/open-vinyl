@@ -14,7 +14,6 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 export const DECK_TRACKS = [
   { id: "top", name: "Intro" },
   { id: "start", name: "Get started" },
-  { id: "narrow", name: "Narrow" },
   { id: "examples", name: "Examples" },
   { id: "catalog", name: "Catalog" },
   { id: "uses", name: "Use cases" },
