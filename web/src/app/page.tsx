@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { BackToTop } from "@/components/back-to-top";
 import { Examples } from "@/components/examples";
 import { ExternalIcon } from "@/components/external-icon";
 import { GetStarted } from "@/components/get-started";
@@ -34,10 +33,10 @@ const USES = [
 
 export default function Home() {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-32 pb-24 sm:gap-40">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-32 pb-32 sm:gap-40">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
-      <section className="relative isolate grid min-h-[88svh] grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-10 text-center sm:px-8">
+      <section className="relative isolate grid min-h-[88svh] grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-[50vw] pb-10 text-center sm:px-8 md:pt-10 md:pb-0">
         <HeroRecords />
         <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7">
           <h1 className="headline text-[3.25rem] sm:text-7xl lg:text-8xl">
@@ -84,7 +83,6 @@ export default function Home() {
         <Spotlight />
       </Section>
 
-      <BackToTop />
     </div>
   );
 }

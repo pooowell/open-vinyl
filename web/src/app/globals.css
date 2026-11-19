@@ -102,10 +102,11 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .hero-record__label { position: absolute; inset: 34%; border-radius: 9999px; background: #f1efea;
   box-shadow: 0 0 0 3px #050505; }
 .hero-record__label::after { content: ""; position: absolute; inset: 47%; border-radius: 9999px; background: #050505; }
+/* Phones: the bottom half of one record hangs from the top of the hero, above the headline. */
 @media (max-width: 767px) {
-  .hero-record { width: 92vw; opacity: 0.22; top: 0; }
+  .hero-record { width: 84vw; top: 0; }
   .hero-record--left { display: none; }
-  .hero-record--right { right: 50%; transform: translate(50%, -38%); }
+  .hero-record--right { right: auto; left: 50%; transform: translate(-50%, -50%); }
 }
 
 /* Typing caret in the search demo. */
