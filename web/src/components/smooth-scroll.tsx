@@ -38,6 +38,11 @@ export function SmoothScroll() {
     const snap = () => {
       if (touching || snapping || performance.now() - lastInput > USER_MS + IDLE_MS) return;
       const vh = window.innerHeight;
+      // Inside a pinned section that drives its own state (data-no-snap), never snap.
+      for (const el of document.querySelectorAll<HTMLElement>("[data-no-snap]")) {
+        const b = el.getBoundingClientRect();
+        if (b.top < vh * 0.5 && b.bottom > vh * 0.5) return;
+      }
       let best: { el: HTMLElement; offset: number } | null = null;
       for (const el of document.querySelectorAll<HTMLElement>("[data-snap]")) {
         const box = el.getBoundingClientRect();

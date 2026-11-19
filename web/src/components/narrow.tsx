@@ -27,14 +27,14 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
   const last = stage === STAGES.length - 1;
 
   return (
-    <section id="narrow" ref={ref} className="relative h-[300vh]">
-      <div className="sticky top-0 flex h-[100svh] items-center">
-        <div className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-8 p-6 sm:p-10 md:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.15fr)] md:gap-12">
+    <section id="narrow" ref={ref} data-no-snap className="relative h-[300vh]">
+      <div className="sticky top-14 flex h-[calc(100svh-3.5rem)] items-center">
+        <div className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-6 p-5 sm:p-8 md:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.15fr)] md:gap-12">
           <div className="grid content-start gap-5">
             <div className="grid gap-4">
               <span className="font-mono text-sm text-faint">0{index} / 0{total}</span>
-              <h3 className="headline text-4xl sm:text-5xl">{title}</h3>
-              <p className="max-w-md text-lg text-muted">{line}</p>
+              <h3 className="headline text-3xl sm:text-4xl">{title}</h3>
+              <p className="max-w-md text-base text-muted">{line}</p>
             </div>
             <div className="flex items-center gap-4">
               {/* Cover Art Archive images are linked, never stored. */}
@@ -45,10 +45,10 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
                 <p className="truncate text-sm text-muted">{ALBUM.artist}</p>
               </div>
             </div>
-            <ol className="grid text-sm">
+            <ol className="grid text-[0.8125rem]">
               {STAGES.map((f, i) => (
                 <li key={f.label}
-                    className={`flex justify-between gap-4 border-b border-white/[0.06] py-2 transition-colors duration-300 ${
+                    className={`flex justify-between gap-4 border-b border-white/[0.06] py-1.5 transition-colors duration-300 ${
                       i === stage ? "text-ink" : i < stage ? "text-muted" : "text-faint/60"}`}>
                   <span className="flex items-center gap-2">
                     <span className={`h-1.5 w-1.5 rounded-full ${i <= stage ? "bg-white" : "bg-white/15"}`} />
@@ -63,7 +63,7 @@ export function Narrow({ index, total, title, line }: { index: number; total: nu
 
           <div className="grid content-center gap-5">
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span className="headline text-6xl tabular-nums sm:text-7xl">{s.total.toLocaleString("en-US")}</span>
+              <span className="headline text-5xl tabular-nums sm:text-6xl">{s.total.toLocaleString("en-US")}</span>
               <span className="text-muted">{last ? `one pressing: release ${RELEASE}` : "pressings match"}</span>
             </p>
             <Marks lit={s.total} />

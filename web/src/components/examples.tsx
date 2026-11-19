@@ -1,7 +1,7 @@
 "use client";
 
-import { AnimatePresence, MotionConfig, motion, type Variants } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, MotionConfig, motion, useInView, useReducedMotion, type Variants } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
 import { Narrow } from "./narrow";
@@ -47,6 +47,8 @@ export function Examples() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
         {STEPS.map((step, i) => step.key === "identify" ? (
           <Narrow key={step.key} index={i + 1} total={STEPS.length} title={step.title} line={step.line} />
+        ) : step.key === "search" ? (
+          <SearchStep key={step.key} step={step} index={i + 1} total={STEPS.length} />
         ) : (
           <motion.div
             key={step.key}
@@ -70,25 +72,77 @@ export function Examples() {
   );
 }
 
+/** The request, as one plain line (the same style as the Identify step). */
 function RequestLine({ step }: { step: Step }) {
-  const [method, ...rest] = data[step.key as "search" | "pressing"].request.split(" ");
+  return <code className="one-line font-mono text-xs text-muted">{data[step.key as "search" | "pressing"].request}</code>;
+}
+
+const QUERY = "dark side of the moon";
+
+/** Step 1: a search box types the query and sends it; then the request line and the results arrive. */
+function SearchStep({ step, index, total }: { step: Step; index: number; total: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.5 });
+  const reduce = useReducedMotion();
+  const [typed, setTyped] = useState("");
+  const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (!inView) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (reduce) {
+      timers.push(setTimeout(() => { setTyped(QUERY); setSent(true); }, 0));
+    } else {
+      [...QUERY].forEach((_, i) => timers.push(setTimeout(() => setTyped(QUERY.slice(0, i + 1)), 350 + i * 55)));
+      timers.push(setTimeout(() => setSent(true), 350 + QUERY.length * 55 + 450));
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [inView, reduce]);
+
   return (
-    <div className="card grid overflow-hidden">
-      <code className="one-line px-4 py-3 font-mono text-sm text-ink sm:px-5 sm:text-base">
-        <span className="text-good">{method}</span> {rest.join(" ")}
-      </code>
-      <div className="border-t border-line px-4 py-2 font-mono text-xs text-faint sm:px-5">
-        <span className="text-good">200</span> · application/json
-      </div>
-    </div>
+    <motion.div
+      ref={ref}
+      data-snap
+      className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-10 p-6 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
+      initial="hidden"
+      whileInView="show"
+      viewport={{ once: true, amount: 0.35 }}
+    >
+      <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <span className="font-mono text-sm text-faint">0{index} / 0{total}</span>
+        <h3 className="headline text-4xl sm:text-5xl">{step.title}</h3>
+        <p className="max-w-md text-lg text-muted">{step.line}</p>
+        <div className="card flex items-center gap-3 py-2 pl-4 pr-2" aria-hidden="true">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <span className="min-w-0 flex-1 truncate text-base text-ink">
+            {typed || <span className="text-faint">Artist or title</span>}
+            {!sent && <span className="caret ml-px inline-block h-5 w-px translate-y-1 bg-ink" />}
+          </span>
+          <span className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${sent ? "bg-white/10 text-muted" : typed === QUERY ? "bg-white text-black" : "bg-white/[0.06] text-faint"}`}>Search</span>
+        </div>
+        <AnimatePresence>
+          {sent && (
+            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }}>
+              <RequestLine step={step} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+      <Panel step={step} ready={sent} />
+    </motion.div>
   );
 }
 
-function Panel({ step }: { step: Step }) {
+// For a panel that waits for its request: the frame stays put, the contents arrive when it is sent.
+const panelReady: Variants = { hidden: {}, show: { transition: { delayChildren: 0.05, staggerChildren: 0.07 } } };
+
+function Panel({ step, ready }: { step: Step; ready?: boolean }) {
   const [open, setOpen] = useState(false);
   const body = data[step.key as "search" | "pressing"].response as unknown as Record<string, unknown>;
+  const waits = ready !== undefined;
   return (
-    <motion.div variants={panelIn} className="card w-full overflow-hidden">
+    <motion.div variants={waits ? panelReady : panelIn} {...(waits ? { initial: "hidden", animate: ready ? "show" : "hidden" } : {})}
+                className="card w-full overflow-hidden">
       <motion.div variants={itemIn} className="border-b border-line px-4 py-3 font-mono text-sm text-muted sm:px-6 sm:text-[0.9375rem]">
         → <span className="text-ink">{step.build}</span>
       </motion.div>
