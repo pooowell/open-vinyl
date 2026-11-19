@@ -84,7 +84,7 @@ export default function Terms() {
             if you submit a correction through the contributions api, we keep what you send (the values, your app&apos;s
             submitter id and any facts you include) and may publish it under cc0.
           </li>
-          <li>we don&apos;t sell or share personal data.</li>
+          <li>we don&apos;t sell or share personal data. the full picture is on the <A href="/privacy">privacy page</A>.</li>
         </ul>
       </Section>
 
