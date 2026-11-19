@@ -106,3 +106,8 @@ button:disabled { opacity: 0.5; cursor: wait; }
                              transparent 180deg, rgba(255,255,255,0.07) 205deg, transparent 240deg);
   mask-image: radial-gradient(circle, transparent 20%, #000 21%, #000 49%, transparent 50%);
 }
+
+/* Typing caret in the search demo. */
+@keyframes caret { 50% { opacity: 0; } }
+.caret { animation: caret 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }

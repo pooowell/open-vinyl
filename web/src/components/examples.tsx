@@ -1,9 +1,10 @@
 "use client";
 
-import { AnimatePresence, MotionConfig, motion, type Variants } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, MotionConfig, motion, useInView, useReducedMotion, type Variants } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
+import { RequestText } from "./request-text";
 
 type Album = { id: string; artist: string | null; title: string; year: number | null; vinyl_versions: number; cover: string | null };
 type Pressing = { id: number; country: string | null; year: number | null; label: { name: string; catno: string | null }[]; format: string[] };
@@ -45,7 +46,9 @@ export function Examples() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-        {STEPS.map((step, i) => (
+        {STEPS.map((step, i) => step.key === "search" ? (
+          <SearchStep key={step.key} step={step} index={i + 1} total={STEPS.length} />
+        ) : (
           <motion.div
             key={step.key}
             data-snap
@@ -68,25 +71,79 @@ export function Examples() {
   );
 }
 
+/** The request, as one minimal line. */
 function RequestLine({ step }: { step: Step }) {
-  const [method, ...rest] = data[step.key].request.split(" ");
+  return <RequestText text={data[step.key].request} />;
+}
+
+const QUERY = "radiohead";
+
+/** Step 1: a search box types the query and sends it once it's on screen; then the request line and
+ *  the results arrive. Shown in full at once with reduced motion. */
+function SearchStep({ step, index, total }: { step: Step; index: number; total: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inView = useInView(box, { once: true, amount: 0.6 });
+  const reduce = useReducedMotion();
+  const [typed, setTyped] = useState("");
+  const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (!inView) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (reduce) {
+      timers.push(setTimeout(() => { setTyped(QUERY); setSent(true); }, 0));
+    } else {
+      [...QUERY].forEach((_, i) => timers.push(setTimeout(() => setTyped(QUERY.slice(0, i + 1)), 350 + i * 70)));
+      timers.push(setTimeout(() => setSent(true), 350 + QUERY.length * 70 + 450));
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [inView, reduce]);
+
   return (
-    <div className="card grid overflow-hidden">
-      <code className="one-line px-4 py-3 font-mono text-sm text-ink sm:px-5 sm:text-base">
-        <span className="text-good">{method}</span> {rest.join(" ")}
-      </code>
-      <div className="border-t border-line px-4 py-2 font-mono text-xs text-faint sm:px-5">
-        <span className="text-good">200</span> · application/json
-      </div>
-    </div>
+    <motion.div
+      data-snap
+      className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-10 p-6 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
+      initial="hidden"
+      whileInView="show"
+      viewport={{ once: true, amount: 0.35 }}
+    >
+      <motion.div variants={itemIn} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <span className="font-mono text-sm text-faint">0{index} / 0{total}</span>
+        <h3 className="headline text-4xl sm:text-5xl">{step.title}</h3>
+        <p className="max-w-md text-lg text-muted">{step.line}</p>
+        <div ref={box} className="card flex items-center gap-3 py-2 pl-4 pr-2" aria-hidden="true">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <span className="min-w-0 flex-1 truncate text-base text-ink">
+            {typed || <span className="text-faint">Artist or title</span>}
+            {!sent && <span className="caret ml-px inline-block h-5 w-px translate-y-1 bg-ink" />}
+          </span>
+          <span className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${sent ? "bg-white/10 text-muted" : typed === QUERY ? "bg-white text-black" : "bg-white/[0.06] text-faint"}`}>Search</span>
+        </div>
+        <div className="min-h-[1.5em]">
+          <AnimatePresence>
+            {sent && (
+              <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }}>
+                <RequestLine step={step} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </motion.div>
+      <Panel step={step} ready={sent} />
+    </motion.div>
   );
 }
 
-function Panel({ step }: { step: Step }) {
+// For a panel that waits for its request: the frame stays put, the contents arrive when it is sent.
+const panelReady: Variants = { hidden: {}, show: { transition: { delayChildren: 0.05, staggerChildren: 0.07 } } };
+
+function Panel({ step, ready }: { step: Step; ready?: boolean }) {
   const [open, setOpen] = useState(false);
   const body = data[step.key].response as unknown as Record<string, unknown>;
+  const waits = ready !== undefined;
   return (
-    <motion.div variants={panelIn} className="card w-full overflow-hidden">
+    <motion.div variants={waits ? panelReady : panelIn} {...(waits ? { initial: "hidden", animate: ready ? "show" : "hidden" } : {})}
+                className="card w-full overflow-hidden">
       <motion.div variants={itemIn} className="border-b border-line px-4 py-3 font-mono text-sm text-muted sm:px-6 sm:text-[0.9375rem]">
         → <span className="text-ink">{step.build}</span>
       </motion.div>
@@ -140,7 +197,7 @@ function Cover({ src, alt, size }: { src: string | null; alt: string; size: stri
 
 function Rows({ albums }: { albums: Album[] }) {
   return (
-    <motion.ul variants={listIn} className="grid gap-4">
+    <motion.ul variants={listIn} className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {albums.map((a) => (
         <motion.li variants={itemIn} key={a.id} className="flex items-center gap-4">
           <Cover src={a.cover} alt={a.title} size="h-14 w-14 sm:h-16 sm:w-16" />
@@ -148,7 +205,7 @@ function Rows({ albums }: { albums: Album[] }) {
             <p className="truncate text-base sm:text-lg text-ink">{a.title}</p>
             <p className="truncate text-sm sm:text-[0.9375rem] text-muted">{[a.artist, a.year].filter(Boolean).join(" · ")}</p>
           </div>
-          <span className="shrink-0 font-mono text-[0.8125rem] sm:text-sm text-faint">{a.vinyl_versions} pressings</span>
+          <span className="hidden shrink-0 font-mono sm:inline text-[0.8125rem] sm:text-sm text-faint">{a.vinyl_versions} pressings</span>
         </motion.li>
       ))}
     </motion.ul>
