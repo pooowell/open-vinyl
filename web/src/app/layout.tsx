@@ -54,7 +54,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         <footer className="border-t border-white/[0.06]">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-8 text-sm text-faint sm:px-8">
-            <p className="flex items-center gap-2"><LogoMark className="h-4 w-4" /> © 2026 Open Vinyl · <a href={`mailto:${EMAIL}`} className="hover:text-ink">{EMAIL}</a></p>
+            <div className="grid gap-1">
+              <p className="flex items-center gap-2"><LogoMark className="h-4 w-4" /> © 2026 Open Vinyl · <a href={`mailto:${EMAIL}`} className="hover:text-ink">{EMAIL}</a></p>
+              <p className="text-xs">Not affiliated with Discogs, MusicBrainz or Wikidata. Cover art © its rights holders.</p>
+            </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <a href={`mailto:${EMAIL}?subject=Problem%20report`} className="hover:text-ink">Report a problem</a>
               <a href={DOCS} className="hover:text-ink">Docs</a>

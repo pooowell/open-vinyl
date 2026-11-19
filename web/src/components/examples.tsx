@@ -11,8 +11,8 @@ type Pressing = { id: number; country: string | null; year: number | null; label
 
 const STEPS = [
   { key: "search", title: "Search", line: "Find any album by artist or title.", build: "rows of records" },
-  { key: "barcode", title: "Scan a barcode", line: "One barcode in. The album out, with every pressing it could be.", build: "which pressing is it?" },
-  { key: "pressing", title: "Open a pressing", line: "Everything about one copy: where, when, and the tracklist.", build: "a record page" },
+  { key: "barcode", title: "Scan a barcode", line: "Scan a barcode, get the album and its pressings.", build: "which pressing is it?" },
+  { key: "pressing", title: "Open a pressing", line: "One copy, down to the tracklist.", build: "a record page" },
 ] as const;
 type Key = (typeof STEPS)[number]["key"];
 type Step = (typeof STEPS)[number];

@@ -54,7 +54,7 @@ export default function Home() {
         </div>
       </section>
 
-      <Section id="features" title="Features" line="Three real calls to the API, and what each one returns.">
+      <Section id="features" eyebrow="Features" title="Request in." muted="Records out.">
         <Examples />
       </Section>
 
@@ -80,8 +80,7 @@ export default function Home() {
         </Reveal>
       </Section>
 
-      <Section id="spotlight" eyebrow="Spotlight" title="Built with" muted="Open Vinyl."
-               line="Apps that run on the same free API you do.">
+      <Section id="spotlight" eyebrow="Spotlight" title="Built with" muted="Open Vinyl.">
         <Spotlight />
       </Section>
 
