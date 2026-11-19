@@ -4,7 +4,8 @@ import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Spotlight } from "@/components/spotlight";
 import { Stats } from "@/components/stats";
-import { VinylBackground } from "@/components/vinyl-background";
+import { Narrow } from "@/components/narrow";
+import { RecordDeck } from "@/components/record-deck";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
 
@@ -32,12 +33,12 @@ const USES = [
 
 export default function Home() {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-32 pb-24 sm:gap-40">
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-32 overflow-x-clip pb-24 sm:gap-40 lg:pr-[min(28vw,30rem)]">
+      <RecordDeck />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
-      <section className="relative isolate grid min-h-[88svh] grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-10 text-center sm:px-8">
-        <VinylBackground />
-        <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7">
+      <section id="top" className="relative isolate mx-auto grid min-h-[88svh] w-full max-w-6xl grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-10 text-center sm:px-8 lg:place-items-start lg:content-center lg:text-left">
+        <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-7 lg:justify-items-start">
           <h1 className="headline text-[3.25rem] sm:text-7xl lg:text-8xl">
             <span className="block">The free vinyl</span>
             <span className="fade-text block pb-2">record API.</span>
@@ -45,7 +46,7 @@ export default function Home() {
           <p className="max-w-xl text-lg leading-relaxed text-muted">
             Look up any record by barcode, catalog number or artist. Over REST, from your terminal, or through your agent.
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
             <a href="#start" className="btn-primary">Get started</a>
             <a href={DOCS} className="btn-ghost">Read the docs</a>
           </div>
@@ -55,6 +56,12 @@ export default function Home() {
       <Section id="start" title="Get started">
         <GetStarted />
       </Section>
+
+      <Section eyebrow="One album" title="674 pressings." muted="One copy."
+               line="Every pressing of The Dark Side of the Moon, narrowed with real filters until one is left.">
+        <span className="sr-only">Scroll to narrow the pressings.</span>
+      </Section>
+      <div className="-mt-24 sm:-mt-32"><Narrow /></div>
 
       <Section id="examples" eyebrow="A closer look" title="Request in." muted="Records out."
                line="Three real calls to the API, and what each one returns.">
@@ -66,7 +73,7 @@ export default function Home() {
         <Stats />
       </Section>
 
-      <Section eyebrow="Use cases" title="What you can build" muted="with it." line="One API for the records people actually hold.">
+      <Section id="uses" eyebrow="Use cases" title="What you can build" muted="with it." line="One API for the records people actually hold.">
         <Reveal className="grid gap-px overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.08] sm:grid-cols-2 lg:grid-cols-3">
           {USES.map((u) => (
             <div key={u.title} className="grid content-start gap-3 bg-bg p-7">
