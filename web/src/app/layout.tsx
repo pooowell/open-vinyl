@@ -5,7 +5,6 @@ import Link from "next/link";
 import { LogoMark } from "@/components/logo";
 import "./globals.css";
 import { SmoothScroll } from "@/components/smooth-scroll";
-import { Subscribe } from "@/components/subscribe";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://openvinyl.dev"),
@@ -54,15 +53,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         <main className="flex-1">{children}</main>
         <footer className="border-t border-white/[0.06]">
-          <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 text-sm text-faint sm:px-8 md:grid-cols-[1fr_auto] md:items-end">
-            <Subscribe />
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-8 text-sm text-faint sm:px-8">
+            <p className="flex items-center gap-2"><LogoMark className="h-4 w-4" /> © 2026 Open Vinyl · <a href={`mailto:${EMAIL}`} className="hover:text-ink">{EMAIL}</a></p>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <a href={`mailto:${EMAIL}?subject=Problem%20report`} className="hover:text-ink">Report a problem</a>
               <a href={DOCS} className="hover:text-ink">Docs</a>
               <Link href="/privacy" className="hover:text-ink">Privacy</Link>
               <Link href="/terms" className="hover:text-ink">Terms</Link>
             </div>
-            <p className="flex items-center gap-2 md:col-span-2"><LogoMark className="h-4 w-4" /> © 2026 Open Vinyl · <a href={`mailto:${EMAIL}`} className="hover:text-ink">{EMAIL}</a></p>
           </div>
         </footer>
       </body>

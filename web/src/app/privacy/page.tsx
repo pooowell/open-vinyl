@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Privacy",
-  description: "What Open Vinyl collects (very little), why, how long we keep it, and how to have it removed.",
+  description: "What Open Vinyl collects (very little), why, and how to have it removed.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -21,7 +21,7 @@ export default function Privacy() {
       <Section title="the short version">
         <p>
           open vinyl collects as little as it can. there are no accounts and no tracking on this site. we keep your
-          email address only if you sign up for announcements or write to us, and we never sell or share it.
+          email address only if you write to us, and we never sell or share it.
         </p>
       </Section>
 
@@ -57,19 +57,10 @@ export default function Privacy() {
         </p>
       </Section>
 
-      <Section title="announcements">
-        <p>
-          if you sign up for announcements, we keep your email address with our email provider,{" "}
-          <A href="https://resend.com/legal/privacy-policy">resend</A>, and use it only to send open vinyl news (new
-          data, new endpoints, changes that affect you). every email has an unsubscribe link, or write to{" "}
-          <A href={`mailto:${EMAIL}`}>{EMAIL}</A> and we&apos;ll remove you.
-        </p>
-      </Section>
-
       <Section title="when you email us">
         <p>
           bug reports and questions sent to <A href={`mailto:${EMAIL}`}>{EMAIL}</A> stay in our inbox (proton mail) so
-          we can follow up. we don&apos;t add you to the announcements list unless you ask.
+          we can follow up. we don&apos;t add you to any list.
         </p>
       </Section>
 
