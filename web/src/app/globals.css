@@ -99,8 +99,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 @media (prefers-reduced-motion: reduce) { .hero-record__disc { animation: none; } }
 .hero-record--left { left: 0; transform: translate(-46%, -50%); }
 .hero-record--right { right: 0; transform: translate(46%, -50%); }
-.hero-record__label { position: absolute; inset: 34%; width: 32%; height: 32%; border-radius: 9999px;
-  box-shadow: 0 0 0 3px #050505; }
+.hero-record__label { position: absolute; inset: 33%; width: 34%; height: 34%; border-radius: 9999px; }
 /* Phones: the bottom half of one record hangs from the top of the hero, above the headline. */
 @media (max-width: 767px) {
   .hero-record { width: 84vw; top: 0; }
