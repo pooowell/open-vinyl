@@ -4,6 +4,7 @@ import { GetStarted } from "@/components/get-started";
 import { Reveal } from "@/components/reveal";
 import { Spotlight } from "@/components/spotlight";
 import { Stats } from "@/components/stats";
+import { Diag } from "@/components/diag";
 import { RecordDeck } from "@/components/record-deck";
 
 const DOCS = process.env.DOCS_URL ?? "https://docs.openvinyl.dev";
@@ -34,6 +35,7 @@ export default function Home() {
   return (
     <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-x-clip pb-24 lg:pr-[min(28vw,30rem)]">
       <RecordDeck />
+      <Diag />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
       <section id="top" className="relative isolate mx-auto grid min-h-[88svh] w-full max-w-6xl grid-cols-[minmax(0,1fr)] place-items-center px-5 pt-[84vw] pb-10 text-center sm:px-8 lg:place-items-start lg:content-center lg:pt-10 lg:pb-0 lg:text-left">

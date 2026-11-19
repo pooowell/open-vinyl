@@ -4,6 +4,7 @@ import { AnimatePresence, MotionConfig, motion, useInView, useReducedMotion, typ
 import { useEffect, useRef, useState } from "react";
 import data from "@/data/examples.json";
 import { LogoMark } from "./logo";
+import { Fit } from "./fit";
 import { Narrow } from "./narrow";
 import { RequestText } from "./request-text";
 
@@ -49,9 +50,9 @@ export function Examples() {
         {STEPS.map((step, i) => step.key === "identify" ? (
           <Narrow key={step.key} index={i + 1} total={STEPS.length} title={step.title} line={step.line} />
         ) : step.key === "search" ? (
-          <Scene key={step.key}><SearchStep step={step} index={i + 1} total={STEPS.length} /></Scene>
+          <Scene key={step.key} diag="step 1"><SearchStep step={step} index={i + 1} total={STEPS.length} /></Scene>
         ) : (
-          <Scene key={step.key}><motion.div
+          <Scene key={step.key} diag="step 3"><motion.div
             className="panel mx-auto grid w-full grid-cols-[minmax(0,1fr)] items-center gap-5 p-4 sm:gap-10 sm:p-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-16"
             initial="hidden"
             whileInView="show"
@@ -72,12 +73,13 @@ export function Examples() {
 }
 
 /** One step as a scene: it pins in the middle of the screen while you scroll, then hands over to the
- *  next, so only one step is on screen at a time. Steps are compact on phones so they fit and pin too. */
-function Scene({ children }: { children: React.ReactNode }) {
+ *  next, so only one step is on screen at a time. On phones each step fills one screen instead (no pinning,
+ *  which iOS Safari handles badly) and scales down if it would be cut off. */
+function Scene({ children, diag }: { children: React.ReactNode; diag?: string }) {
   return (
-    <section className="relative h-[170vh]">
-      <div className="sticky top-14 flex h-[calc(100svh-3.5rem)] w-full items-center">
-        {children}
+    <section className="relative md:h-[170vh]" data-diag={diag}>
+      <div className="flex min-h-[calc(100svh-3.5rem)] w-full items-center md:sticky md:top-14 md:h-[calc(100svh-3.5rem)]">
+        <Fit>{children}</Fit>
       </div>
     </section>
   );

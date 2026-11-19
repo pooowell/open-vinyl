@@ -115,7 +115,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .record-deck__caption { position: absolute; left: 12%; top: 12%; font-family: var(--font-geist-mono), monospace; font-size: 0.75rem;
   text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 @media (min-width: 1024px) {
-  .record-deck { position: fixed; top: 0; right: 0; width: 72vw; height: 100vh; aspect-ratio: auto; z-index: -1; opacity: 1; }
+  .record-deck { position: fixed; top: 0; right: 0; left: auto; width: 72vw; height: 100vh; aspect-ratio: auto; z-index: -1; opacity: 1; }
 }
 
 /* The narrowing (narrow.tsx): 674 marks, lit while rank < --lit. */
