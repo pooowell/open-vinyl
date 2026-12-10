@@ -1,6 +1,9 @@
 ## Summary
 <!-- What does this PR change and why? -->
 
+## Real Data / API Examples (Before → After)
+<!-- Concrete requests, JSON payloads, SQL rows, or CLI output showing actual behavior changes -->
+
 ## Linked Initiative / Issue
 <!-- e.g. INI-01, INI-02 -->
 
