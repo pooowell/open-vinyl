@@ -335,7 +335,7 @@ def load(entity: str, dump: date, path: Path | None = None, limit: int | None = 
                 index_defs = conn.execute(
                     """select i.schemaname, i.indexname, i.indexdef
                          from pg_indexes i
-                         join pg_class c on c.relname = i.indexname
+                         join pg_class c on c.relname = i.indexname and c.relnamespace = i.schemaname::regnamespace
                          join pg_index x on x.indexrelid = c.oid
                         where i.schemaname = 'discogs' and i.tablename = any(%s) and not x.indisprimary""",
                     (names,),

@@ -59,6 +59,7 @@
             "schema": {
               "type": "integer",
               "maximum": 100,
+              "minimum": 1,
               "default": 20,
               "title": "Limit"
             }
@@ -259,6 +260,7 @@
             "schema": {
               "type": "integer",
               "maximum": 500,
+              "minimum": 1,
               "default": 50,
               "title": "Limit"
             }
@@ -269,6 +271,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "minimum": 0,
               "default": 0,
               "title": "Offset"
             }
@@ -316,6 +319,7 @@
             "schema": {
               "type": "integer",
               "maximum": 25,
+              "minimum": 1,
               "default": 5,
               "title": "K"
             }
@@ -513,6 +517,7 @@
             "schema": {
               "type": "integer",
               "maximum": 50,
+              "minimum": 1,
               "default": 10,
               "title": "Limit"
             }

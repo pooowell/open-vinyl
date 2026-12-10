@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, qa]
+  push:
+    branches: [main, qa]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-tests:
+    name: API unit tests & OpenAPI check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python & dependencies
+        run: uv sync --frozen --group dev
+      - name: Run pytest
+        run: uv run --group dev python -m pytest -v
+      - name: Verify OpenAPI spec is in sync with FastAPI
+        run: |
+          uv run openvinyl openapi --out /tmp/openapi.json
+          diff -u site/api-reference/openapi.json /tmp/openapi.json
+
+  db-migrations:
+    name: PostgreSQL migrations smoke test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: openvinyl
+          POSTGRES_PASSWORD: openvinyl
+          POSTGRES_DB: openvinyl
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen --no-dev
+      - name: Apply all SQL migrations cleanly
+        env:
+          DATABASE_URL: postgresql://openvinyl:openvinyl@127.0.0.1:5432/openvinyl
+        run: |
+          uv run openvinyl migrate
+          uv run openvinyl status
+
+  web-build:
+    name: Web portal (lint, typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  cli-check:
+    name: Shell CLI syntax & lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check POSIX shell syntax
+        run: |
+          sh -n web/public/ov
+          sh -n web/public/install.sh
+      - name: Run shellcheck (errors)
+        run: shellcheck -S error web/public/ov web/public/install.sh
