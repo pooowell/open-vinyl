@@ -163,3 +163,92 @@ def test_mcp_allowed_hosts_configurable(monkeypatch):
     assert mcp_server._env_list("MCP_ALLOWED_HOSTS", ["default"]) == ["qa-api.openvinyl.dev", "localhost:*"]
     monkeypatch.delenv("MCP_ALLOWED_HOSTS", raising=False)
     assert mcp_server._env_list("MCP_ALLOWED_HOSTS", ["default"]) == ["default"]
+
+
+def test_client_ip_prefers_vercel_forwarded_for():
+    class _FakeReq:
+        def __init__(self, headers):
+            self.headers = headers
+            self.client = None
+
+    req = _FakeReq({
+        "x-vercel-forwarded-for": "203.0.113.42",
+        "x-real-ip": "198.51.100.1",
+        "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+    })
+    assert api.client_ip(req) == "203.0.113.42"
+
+    req_fallback = _FakeReq({"x-real-ip": "198.51.100.1", "x-forwarded-for": "1.2.3.4"})
+    assert api.client_ip(req_fallback) == "198.51.100.1"
+
+
+def test_db_connect_kwargs_disables_prepare_for_neon_pooler(monkeypatch):
+    from openvinyl import db as ov_db
+
+    monkeypatch.delenv("OPENVINYL_DISABLE_PREPARE", raising=False)
+    assert ov_db._connect_kwargs("postgresql://user:pw@ep-cool-123-pooler.us-east-1.aws.neon.tech/neondb") == {
+        "prepare_threshold": None
+    }
+    assert ov_db._connect_kwargs("postgresql://user:pw@ep-cool-123.us-east-1.aws.neon.tech/neondb") == {}
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://pooled")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://direct")
+    assert ov_db.direct_database_url() == "postgresql://direct"
+
+
+def test_upstash_rate_limiter_enforces_limits_and_falls_back(monkeypatch):
+    class _FakeUpstash:
+        def __init__(self, responses):
+            self._responses = list(responses)
+
+        def increment(self, caller_id: str, minute_bucket: int, day: str) -> tuple[int, int]:
+            nxt = self._responses.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return nxt
+
+    fake = _FakeUpstash([(1, 1), (31, 31), (5, 5001), RuntimeError("network timeout")])
+    lim = RateLimiter(require_keys=False, upstash=fake)
+    lim._ensure_flusher = lambda: None
+
+    ok = lim.check(None, "203.0.113.9")
+    assert ok.allowed and ok.headers["X-RateLimit-Remaining"] == "29"
+    assert ok.headers["X-RateLimit-Daily-Remaining"] == "4999"
+
+    per_min = lim.check(None, "203.0.113.9")
+    assert not per_min.allowed and per_min.status == 429 and "per minute" in (per_min.error or "")
+
+    per_day = lim.check(None, "203.0.113.9")
+    assert not per_day.allowed and per_day.status == 429 and "Daily limit" in (per_day.error or "")
+
+    # On Upstash network failure, falls back cleanly to in-memory limiter (fail-open)
+    fallback = lim.check(None, "203.0.113.9")
+    assert fallback.allowed
+
+
+def test_cache_control_headers_for_catalog_health_and_private_routes():
+    class _FakeResp:
+        def __init__(self, status_code=200):
+            self.status_code = status_code
+            self.headers = {}
+
+    class _FakeReq:
+        def __init__(self, path, method="GET"):
+            self.method = method
+            self.url = type("U", (), {"path": path})()
+
+    r_anon = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/albums"), r_anon, authenticated=False)
+    assert "public" in r_anon.headers["Cache-Control"] and "s-maxage=3600" in r_anon.headers["Cache-Control"]
+
+    r_auth = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/albums/m10362"), r_auth, authenticated=True)
+    assert r_auth.headers["Cache-Control"] == "private, max-age=60"
+
+    r_health = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/health"), r_health, authenticated=False)
+    assert "s-maxage=60" in r_health.headers["Cache-Control"]
+
+    r_me = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/me"), r_me, authenticated=True)
+    assert r_me.headers["Cache-Control"] == "private, no-store"

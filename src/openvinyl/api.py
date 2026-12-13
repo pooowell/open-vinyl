@@ -73,10 +73,15 @@ def _api_key(request: Request) -> str | None:
     return request.headers.get("x-api-key") or None
 
 
+CACHEABLE_GET_PREFIXES = ("/v1/albums", "/v1/pressings", "/v1/search", "/v1/derived/rules")
+
+
 def client_ip(request: Request) -> str:
-    """The caller's IP. Railway's edge sets X-Real-IP on every public request and overwrites any value
-    the caller sent, so it's the one to trust (Railway staff guidance, 2026). X-Forwarded-For is only a
-    fallback: callers can put anything in its leading entries."""
+    """The caller's IP. Vercel overwrites X-Vercel-Forwarded-For and X-Real-IP on every public
+    request, so trust them ahead of X-Forwarded-For (whose leading entries callers can spoof)."""
+    vercel_ip = request.headers.get("x-vercel-forwarded-for")
+    if vercel_ip:
+        return vercel_ip.split(",")[0].strip()
     real = request.headers.get("x-real-ip")
     if real:
         return real.strip()
@@ -86,19 +91,43 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _apply_cache_headers(request: Request, response: Any, authenticated: bool) -> None:
+    if request.method != "GET" or "cache-control" in response.headers:
+        return
+    path = request.url.path
+    if response.status_code == 200 and path == "/v1/health":
+        response.headers["Cache-Control"] = "public, max-age=30, s-maxage=60, stale-while-revalidate=300"
+    elif response.status_code == 200 and (
+        path in ("/v1/albums", "/v1/search", "/v1/derived/rules")
+        or path.startswith(("/v1/albums/", "/v1/pressings/"))
+    ):
+        if authenticated:
+            response.headers["Cache-Control"] = "private, max-age=60"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
+    elif path == "/v1/me" or path.startswith("/v1/contributions"):
+        response.headers["Cache-Control"] = "private, no-store"
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
-    """Every /v1 request: identify the caller, apply the plan's limits, add X-RateLimit-* headers."""
+    """Every /v1 request: identify the caller, apply the plan's limits, add X-RateLimit-* and Cache-Control headers."""
     path = request.url.path
-    if not (path.startswith("/v1/") or path == "/mcp" or path.startswith("/mcp/")) or path in OPEN_PATHS:
+    if path in OPEN_PATHS:
+        response = await call_next(request)
+        _apply_cache_headers(request, response, authenticated=False)
+        return response
+    if not (path.startswith("/v1/") or path == "/mcp" or path.startswith("/mcp/")):
         return await call_next(request)
     ip = client_ip(request)
-    decision = await anyio.to_thread.run_sync(limiter.check, _api_key(request), ip)
+    api_key = _api_key(request)
+    decision = await anyio.to_thread.run_sync(limiter.check, api_key, ip)
     if not decision.allowed:
         return JSONResponse({"detail": decision.error}, status_code=decision.status, headers=decision.headers)
     request.state.caller = decision.caller
     response = await call_next(request)
     response.headers.update(decision.headers)
+    _apply_cache_headers(request, response, authenticated=bool(api_key))
     return response
 
 
@@ -204,8 +233,8 @@ def albums(q: str | None = Query(None, min_length=2, description="artist and/or 
     q_clean = q.strip()
     if len(q_clean) < 2:
         raise HTTPException(422, "q must have at least 2 non-space characters")
-    with _conn() as conn:
-        conn.execute("set pg_trgm.word_similarity_threshold = 0.5")
+    with _conn() as conn, conn.transaction():
+        conn.execute("set local pg_trgm.word_similarity_threshold = 0.5")
         rows = conn.execute(
             # The index finds candidates; ranking then ignores "the" (so "jay-z blueprint" fits
             # "jay-z the blueprint"), adds whole-string similarity (so "gorillaz gorillaz" prefers

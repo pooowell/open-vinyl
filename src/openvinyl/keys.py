@@ -18,9 +18,11 @@ behind a load balancer needs a shared store (Redis) for the buckets, see docs/de
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import threading
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -65,8 +67,39 @@ class _Bucket:
     updated: float
 
 
+class _UpstashLimiter:
+    """Shared fixed-window rate limit counters over Upstash Redis REST API (for serverless deployments)."""
+
+    def __init__(self, url: str, token: str, timeout: float = 1.5) -> None:
+        self.url = url.rstrip("/")
+        self.token = token
+        self.timeout = timeout
+
+    def increment(self, caller_id: str, minute_bucket: int, day: str) -> tuple[int, int]:
+        min_key = f"ov:rl:m:{caller_id}:{minute_bucket}"
+        day_key = f"ov:rl:d:{caller_id}:{day}"
+        payload = json.dumps([
+            ["INCR", min_key],
+            ["EXPIRE", min_key, 120, "NX"],
+            ["INCR", day_key],
+            ["EXPIRE", day_key, 172800, "NX"],
+        ]).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.url}/pipeline",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return int(data[0]["result"]), int(data[2]["result"])
+
+
 class RateLimiter:
-    def __init__(self, require_keys: bool | None = None) -> None:
+    def __init__(self, require_keys: bool | None = None, upstash: _UpstashLimiter | None = None) -> None:
         self.require_keys = (os.environ.get("OPENVINYL_REQUIRE_KEYS", "").lower() in ("1", "true", "yes")
                              if require_keys is None else require_keys)
         self._lock = threading.Lock()
@@ -76,6 +109,17 @@ class RateLimiter:
         self._pending: dict[tuple[int, str], list[int]] = {}       # (key_id, day) -> [requests, limited]
         self._flusher: threading.Thread | None = None
         self._last_prune: float = 0.0
+        self._upstash = upstash
+
+    def _get_upstash(self) -> _UpstashLimiter | None:
+        if self._upstash is not None:
+            return self._upstash
+        url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip()
+        token = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip()
+        if url and token:
+            self._upstash = _UpstashLimiter(url, token)
+            return self._upstash
+        return None
 
     # ------------------------------------------------------------------ lookup
 
@@ -156,6 +200,12 @@ class RateLimiter:
         day = now_wall.date().isoformat()
         reset_day = int((datetime.combine(now_wall.date() + timedelta(days=1), datetime.min.time(),
                                           tzinfo=timezone.utc)).timestamp())
+
+        if (upstash := self._get_upstash()) is not None:
+            decision = self._check_upstash(upstash, caller, day, now_wall, reset_day)
+            if decision is not None:
+                return decision
+
         day_key = (caller.id, day)
         # Seed today's usage count from Postgres *outside* self._lock so DB I/O never stalls other requests.
         with self._lock:
@@ -195,6 +245,47 @@ class RateLimiter:
                 headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
                 headers["X-RateLimit-Daily-Remaining"] = str(caller.per_day - used_today - 1)
             self._ensure_flusher_locked()
+        return Decision(True, headers=headers, caller=caller)
+
+    def _check_upstash(self, upstash: _UpstashLimiter, caller: Caller, day: str,
+                       now_wall: datetime, reset_day: int) -> Decision | None:
+        ts = int(now_wall.timestamp())
+        minute_bucket = ts // 60
+        minute_reset = (minute_bucket + 1) * 60
+        try:
+            min_count, day_count = upstash.increment(caller.id, minute_bucket, day)
+        except Exception as e:
+            print(f"upstash rate-limit fallback: {e!r}", flush=True)
+            return None
+
+        if caller.per_day is not None and day_count > caller.per_day:
+            with self._lock:
+                self._record(caller, day, limited=True)
+                self._ensure_flusher_locked()
+            return Decision(
+                False, 429,
+                f"Daily limit of {caller.per_day:,} requests reached. It resets at 00:00 UTC.",
+                self._headers(caller.per_day, 0, reset_day, retry=reset_day - ts),
+                caller,
+            )
+        if min_count > caller.per_minute:
+            wait = max(1, minute_reset - ts)
+            with self._lock:
+                self._record(caller, day, limited=True)
+                self._ensure_flusher_locked()
+            return Decision(
+                False, 429,
+                f"Too many requests: the limit is {caller.per_minute} per minute. Retry in {wait}s.",
+                self._headers(caller.per_minute, 0, minute_reset, retry=wait),
+                caller,
+            )
+        with self._lock:
+            self._record(caller, day, limited=False)
+            self._ensure_flusher_locked()
+        headers = self._headers(caller.per_minute, max(0, caller.per_minute - min_count), minute_reset)
+        if caller.per_day is not None:
+            headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
+            headers["X-RateLimit-Daily-Remaining"] = str(max(0, caller.per_day - day_count))
         return Decision(True, headers=headers, caller=caller)
 
     @staticmethod

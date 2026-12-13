@@ -113,7 +113,14 @@ def _env_list(name: str, default: list[str]) -> list[str]:
 
 def http_app(server: MCPServer):
     """Streamable HTTP app serving /mcp. Hosts are listed explicitly: the SDK's default only accepts localhost."""
-    hosts = _env_list("MCP_ALLOWED_HOSTS", ["api.openvinyl.dev", "127.0.0.1:*", "localhost:*"])
+    import os
+
+    default_hosts = ["api.openvinyl.dev", "qa-api.openvinyl.dev", "127.0.0.1:*", "localhost:*"]
+    if vercel_url := os.environ.get("VERCEL_URL", "").strip():
+        default_hosts.append(vercel_url)
+    if vercel_branch_url := os.environ.get("VERCEL_BRANCH_URL", "").strip():
+        default_hosts.append(vercel_branch_url)
+    hosts = _env_list("MCP_ALLOWED_HOSTS", default_hosts)
     origins = _env_list("MCP_ALLOWED_ORIGINS", [
         "https://openvinyl.dev", "https://qa.openvinyl.dev", "https://docs.openvinyl.dev",
         "http://127.0.0.1:*", "http://localhost:*",
