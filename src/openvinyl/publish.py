@@ -189,6 +189,30 @@ def _xref_as_table(local: psycopg.Connection, target: psycopg.Connection, log: C
     log("publish: musicbrainz.discogs_xref is a table on the target (its source URL tables aren't published)")
 
 
+def _ensure_index_journal(target: psycopg.Connection) -> None:
+    """Persist dropped index DDLs on the target DB so a crash mid-copy never loses secondary indexes."""
+    target.execute(
+        """create table if not exists ops.publish_dropped_indexes (
+               schema_name text not null,
+               table_name  text not null,
+               index_name  text not null,
+               indexdef    text not null,
+               dropped_at  timestamptz not null default now(),
+               primary key (schema_name, index_name)
+           )"""
+    )
+    target.commit()
+
+
+def _create_index_if_not_exists(ddl: str) -> str:
+    """Make a pg_indexes indexdef idempotent across crash recovery."""
+    if "if not exists" in ddl.lower():
+        return ddl
+    return ddl.replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", 1).replace(
+        "CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ", 1
+    )
+
+
 def publish(target_url: str, only: list[str] | None = None, log: Callable[[str], None] = print,
             resume: bool = False) -> None:
     """resume=True keeps what's on the target and skips key ranges already loaded."""
@@ -197,6 +221,7 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
         applied = db.migrate(target)
         if applied:
             log(f"publish: applied migrations on target: {', '.join(applied)}")
+        _ensure_index_journal(target)
         _xref_as_table(local, target, log)
 
         tables = [t for t in TABLES if not only or t[0] in only]
@@ -219,19 +244,35 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
                          join pg_index x on x.indexrelid = c.oid
                         where i.schemaname = %s and i.tablename = %s and not x.indisprimary and not x.indisunique""",
                     (schema, name)).fetchall()
-                for idx, _ in index_defs:
-                    t.execute(f'drop index "{schema}"."{idx}"')
+                for idx, ddl in index_defs:
+                    t.execute(
+                        """insert into ops.publish_dropped_indexes (schema_name, table_name, index_name, indexdef)
+                           values (%s, %s, %s, %s)
+                           on conflict (schema_name, index_name) do update set indexdef = excluded.indexdef, dropped_at = now()""",
+                        (schema, name, idx, ddl),
+                    )
+                    t.execute(f'drop index if exists "{schema}"."{idx}"')
                 t.commit()
 
             col_list = ", ".join(f'"{c}"' for c in cols)
             rows = _copy_in_chunks(target_url, table, select or col_list, col_list, where, log, resume)
 
             with psycopg.connect(target_url) as t:
-                for _, ddl in index_defs:
-                    t.execute(ddl)
+                # Rebuild every index we dropped now OR in an earlier crashed publish attempt.
+                to_rebuild = t.execute(
+                    """select index_name, indexdef from ops.publish_dropped_indexes
+                        where schema_name = %s and table_name = %s order by index_name""",
+                    (schema, name),
+                ).fetchall()
+                for idx, ddl in to_rebuild:
+                    t.execute(_create_index_if_not_exists(ddl))
+                    t.execute(
+                        "delete from ops.publish_dropped_indexes where schema_name = %s and index_name = %s",
+                        (schema, idx),
+                    )
                 t.execute(f"analyze {table}")
                 t.commit()
-            log(f"publish: {table:<34} {rows:>12,} rows  {len(index_defs)} indexes  {time.monotonic() - t0:7.1f}s")
+            log(f"publish: {table:<34} {rows:>12,} rows  {len(to_rebuild)} indexes  {time.monotonic() - t0:7.1f}s")
 
     with psycopg.connect(target_url) as t:
         size = t.execute("select pg_size_pretty(pg_database_size(current_database()))").fetchone()[0]

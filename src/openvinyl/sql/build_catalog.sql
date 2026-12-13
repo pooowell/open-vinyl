@@ -90,11 +90,23 @@ select a.release_id, a.album_id, a.link, a.confidence, a.reason,
   from assign a join discogs.release r on r.id = a.release_id;
 analyze catalog.pressing;
 
--- albums: master-based
+-- albums: master-based. Only keep Discogs's main_release_id if it is actually a vinyl pressing
+-- in catalog.pressing; otherwise pick the best vinyl pressing for this album so /v1/albums/{id}
+-- never points main_release at a non-vinyl 404.
 insert into catalog.album (id, kind, discogs_master_id, title, artist, artist_ids, year, genres, styles,
                            main_release_id, vinyl_versions, search_text)
 select 'm' || m.id, 'discogs_master', m.id, m.title, ma.artist, coalesce(ma.ids, '{}'), m.year, m.genres, m.styles,
-       m.main_release_id, p.n, lower(coalesce(ma.artist, '') || ' ' || m.title)
+       coalesce(
+           (select pr.release_id from catalog.pressing pr where pr.release_id = m.main_release_id),
+           (select pr.release_id from catalog.pressing pr
+             where pr.album_id = 'm' || m.id
+             order by exists (select 1 from discogs.release_track rt where rt.release_id = pr.release_id) desc,
+                      (pr.mb_release is not null) desc,
+                      pr.year nulls last,
+                      pr.release_id
+             limit 1)
+       ),
+       p.n, lower(coalesce(ma.artist, '') || ' ' || m.title)
   from discogs.master m
   join (select album_id, count(*) n from catalog.pressing where album_id like 'm%' group by 1) p on p.album_id = 'm' || m.id
   left join lateral (
