@@ -114,8 +114,8 @@ class RateLimiter:
     def _get_upstash(self) -> _UpstashLimiter | None:
         if self._upstash is not None:
             return self._upstash
-        url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip()
-        token = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip()
+        url = (os.environ.get("UPSTASH_REDIS_REST_URL") or os.environ.get("KV_REST_API_URL") or "").strip()
+        token = (os.environ.get("UPSTASH_REDIS_REST_TOKEN") or os.environ.get("KV_REST_API_TOKEN") or "").strip()
         if url and token:
             self._upstash = _UpstashLimiter(url, token)
             return self._upstash

@@ -3,7 +3,7 @@
   "fluid": true,
   "regions": ["iad1"],
   "functions": {
-    "src/openvinyl/api.py": {
+    "app.py": {
       "maxDuration": 60,
       "excludeFiles": "{data/**,web/**,site/**,tests/**,docs/**,scrollcraft/**,*.md}"
     }

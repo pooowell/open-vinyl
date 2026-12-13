@@ -31,7 +31,7 @@ build-backend = "hatchling.build"
 packages = ["src/openvinyl"]
 
 [tool.vercel]
-entrypoint = "openvinyl.api:app"
+entrypoint = "app:app"
 
 [dependency-groups]
 dev = [

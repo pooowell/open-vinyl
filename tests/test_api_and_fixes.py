@@ -252,3 +252,17 @@ def test_cache_control_headers_for_catalog_health_and_private_routes():
     r_me = _FakeResp(200)
     api._apply_cache_headers(_FakeReq("/v1/me"), r_me, authenticated=True)
     assert r_me.headers["Cache-Control"] == "private, no-store"
+
+
+def test_vercel_entrypoint_and_kv_rest_env_vars(monkeypatch):
+    import app as vercel_entry
+
+    assert vercel_entry.app is api.app
+
+    monkeypatch.delenv("UPSTASH_REDIS_REST_URL", raising=False)
+    monkeypatch.delenv("UPSTASH_REDIS_REST_TOKEN", raising=False)
+    monkeypatch.setenv("KV_REST_API_URL", "https://example.upstash.io")
+    monkeypatch.setenv("KV_REST_API_TOKEN", "test-token")
+    lim = RateLimiter(require_keys=False)
+    client = lim._get_upstash()
+    assert client is not None and client.url == "https://example.upstash.io" and client.token == "test-token"
