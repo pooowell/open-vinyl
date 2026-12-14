@@ -28,10 +28,6 @@ on:
         description: Force MusicBrainz + CAA + ISRC download & ingest even if already loaded
         type: boolean
         default: false
-      force_wikidata:
-        description: Force Wikidata QLever refresh even if recent
-        type: boolean
-        default: false
       force_build:
         description: Force catalog rebuild + derive even if no upstream dumps changed
         type: boolean
@@ -59,7 +55,6 @@ jobs:
       discogs_latest: ${{ steps.check.outputs.discogs_latest }}
       mb_changed: ${{ steps.check.outputs.mb_changed }}
       mb_latest_export: ${{ steps.check.outputs.mb_latest_export }}
-      wikidata_changed: ${{ steps.check.outputs.wikidata_changed }}
       should_build: ${{ steps.plan.outputs.should_build }}
     steps:
       - name: Checkout (when no local workdir specified)
@@ -81,7 +76,7 @@ jobs:
           uv sync --frozen --no-dev
           uv run openvinyl migrate
 
-      - name: Check upstream Discogs, MusicBrainz & Wikidata freshness
+      - name: Check upstream Discogs & MusicBrainz freshness
         id: check
         shell: bash
         run: |
@@ -96,7 +91,6 @@ jobs:
           if [ "${{ steps.check.outputs.any_changed }}" = "true" ] || \
              [ "${{ inputs.force_discogs }}" = "true" ] || \
              [ "${{ inputs.force_musicbrainz }}" = "true" ] || \
-             [ "${{ inputs.force_wikidata }}" = "true" ] || \
              [ "${{ inputs.force_build }}" = "true" ]; then
             SHOULD="true"
           fi
@@ -130,21 +124,9 @@ jobs:
           uv run openvinyl fetch musicbrainz --export "$EXPORT"
           uv run openvinyl ingest-mb all --export "$EXPORT"
 
-  refresh-wikidata:
-    name: 2c. Refresh Wikidata (QLever)
-    needs: [check-upstream]
-    if: needs.check-upstream.outputs.wikidata_changed == 'true' || inputs.force_wikidata
-    runs-on: ${{ inputs.runner_label }}
-    steps:
-      - name: Pull Wikidata claims & crosswalks
-        shell: bash
-        run: |
-          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
-          uv run openvinyl ingest-wikidata
-
   build-catalog:
     name: 3. Build catalog & derived fields
-    needs: [check-upstream, refresh-discogs, refresh-musicbrainz, refresh-wikidata]
+    needs: [check-upstream, refresh-discogs, refresh-musicbrainz]
     if: >-
       !failure() && !cancelled() &&
       needs.check-upstream.outputs.should_build == 'true'

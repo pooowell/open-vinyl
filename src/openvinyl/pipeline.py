@@ -131,11 +131,11 @@ def latest_musicbrainz_export() -> tuple[str, date]:
 
 def _loaded_dates() -> dict[str, date | None]:
     """Latest succeeded dump_date per upstream source from ops.ingest_run."""
-    out: dict[str, date | None] = {"discogs": None, "musicbrainz": None, "wikidata": None}
+    out: dict[str, date | None] = {"discogs": None, "musicbrainz": None}
     with db.connect() as conn:
         rows = conn.execute(
             """select source, max(dump_date) from ops.ingest_run
-                where status = 'succeeded' and source in ('discogs', 'musicbrainz', 'wikidata')
+                where status = 'succeeded' and source in ('discogs', 'musicbrainz')
                 group by source"""
         ).fetchall()
     for src, dt in rows:
@@ -143,12 +143,8 @@ def _loaded_dates() -> dict[str, date | None]:
     return out
 
 
-def check_upstream(
-    *,
-    wikidata_max_age_days: int = 25,
-    today: date | None = None,
-) -> dict[str, Any]:
-    """Compare upstream dump dates against local `ops.ingest_run` in ~2 seconds."""
+def check_upstream(*, today: date | None = None) -> dict[str, Any]:
+    """Compare upstream Discogs and MusicBrainz dump dates against local `ops.ingest_run` in ~2 seconds."""
     ref = today or date.today()
     loaded = _loaded_dates()
 
@@ -161,11 +157,7 @@ def check_upstream(
     mb_loaded = loaded["musicbrainz"].isoformat() if loaded["musicbrainz"] else None
     mb_changed = bool(not mb_loaded or mb_date.isoformat() > mb_loaded)
 
-    wd_loaded = loaded["wikidata"]
-    wd_age = (ref - wd_loaded).days if wd_loaded else None
-    wd_changed = bool(wd_age is None or wd_age >= wikidata_max_age_days or dg_changed or mb_changed)
-
-    any_changed = dg_changed or mb_changed or wd_changed
+    any_changed = dg_changed or mb_changed
     return {
         "any_changed": any_changed,
         "discogs_changed": dg_changed,
@@ -175,9 +167,6 @@ def check_upstream(
         "mb_latest_export": mb_export,
         "mb_latest_date": mb_date.isoformat(),
         "mb_loaded": mb_loaded or "",
-        "wikidata_changed": wd_changed,
-        "wikidata_loaded": wd_loaded.isoformat() if wd_loaded else "",
-        "wikidata_age_days": wd_age if wd_age is not None else -1,
     }
 
 

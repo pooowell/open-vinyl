@@ -151,7 +151,7 @@ def cmd_check_upstream(args: argparse.Namespace) -> int:
 
     from openvinyl import pipeline
 
-    status = pipeline.check_upstream(wikidata_max_age_days=args.wikidata_max_age_days)
+    status = pipeline.check_upstream()
     if args.github_output:
         pipeline.write_github_outputs(status, args.github_output)
     if args.json:
@@ -235,10 +235,9 @@ def main(argv: list[str] | None = None) -> int:
     emb.add_argument("--limit", type=int, default=1000, help="covers to embed in this run")
     emb.add_argument("--workers", type=int, default=4, help="parallel image downloads")
     emb.set_defaults(func=cmd_embed_covers)
-    cu = sub.add_parser("check-upstream", help="check whether newer Discogs, MusicBrainz or Wikidata dumps exist")
+    cu = sub.add_parser("check-upstream", help="check whether newer Discogs or MusicBrainz dumps exist")
     cu.add_argument("--json", action="store_true", help="print result as JSON")
     cu.add_argument("--github-output", help="append key=value lines to a GITHUB_OUTPUT file")
-    cu.add_argument("--wikidata-max-age-days", type=int, default=25)
     cu.set_defaults(func=cmd_check_upstream)
     ft = sub.add_parser("fetch", help="download and SHA256-verify upstream dumps")
     ft.add_argument("source", choices=["discogs", "musicbrainz"])
