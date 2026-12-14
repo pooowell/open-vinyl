@@ -439,3 +439,29 @@ def test_pipeline_checksum_parser_and_github_output(tmp_path):
     text = out_file.read_text()
     assert "any_changed=true\n" in text
     assert "mb_latest_export=20261210-162346\n" in text
+
+
+def test_blue_green_stage_index_ddl_and_wikidata_p2206_trim():
+    # Standard secondary GIN index rewrite
+    idx_name, ddl = publish._stage_index_ddl(
+        "CREATE INDEX album_search_trgm ON catalog.album USING gin (search_text gin_trgm_ops)",
+        "album_search_trgm",
+        "catalog",
+        "album",
+        "album__next",
+        "a1b2c3",
+    )
+    assert idx_name == "album_search_trgm_bga1b2c3"
+    assert ddl == 'CREATE INDEX IF NOT EXISTS "album_search_trgm_bga1b2c3" ON "catalog"."album__next" USING gin (search_text gin_trgm_ops)'
+
+    # Repeated blue/green swaps strip the previous _bg<hex> suffix and never exceed 63 bytes
+    long_name = "a" * 58 + "_bga1b2c3"
+    next_name = publish._stage_index_name(long_name, "d4e5f6")
+    assert len(next_name) <= 63
+    assert next_name.endswith("_bgd4e5f6")
+    assert "_bga1b2c3" not in next_name
+
+    # Wikidata publish filter keeps only P2206 (~39k rows instead of 2.92M)
+    wd_claim = next(t for t in publish.TABLES if t[0] == "wikidata.claim")
+    assert wd_claim[2] == "property = 'P2206'"
+    assert any(t[0] == "catalog.album_isrc" for t in publish.TABLES)
