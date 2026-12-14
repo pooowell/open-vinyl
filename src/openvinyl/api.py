@@ -193,10 +193,27 @@ def norm_code(raw: str) -> str:
     return re.sub(r"[\W_]", "", raw).upper()
 
 
+_DISCOGS_DISAMBIG = re.compile(r"\s+\(\d+\)$")
+
+
+def _clean_artist(name: str | None) -> str | None:
+    """Strip Discogs disambiguation numbers like 'Sombr (2)' -> 'Sombr'."""
+    if not name:
+        return name
+    return _DISCOGS_DISAMBIG.sub("", name).strip() or name
+
+
 def _caa(gid: Any, image_id: Any, size: int | None = None) -> str | None:
     if not gid or not image_id:
         return None
     return f"https://coverartarchive.org/release/{gid}/{image_id}{'-' + str(size) if size else ''}.jpg"
+
+
+def _caa_rg(rg_gid: Any, size: int = 250) -> str | None:
+    """Cover Art Archive release-group front cover fallback when no pressing-level image_id is indexed."""
+    if not rg_gid:
+        return None
+    return f"https://coverartarchive.org/release-group/{rg_gid}/front-{size}"
 
 
 # --------------------------------------------------------------------------- albums
@@ -207,10 +224,11 @@ ALBUM_COLS = """a.id, a.kind, a.title, a.artist, a.year, a.vinyl_versions, a.gen
 
 
 def _album_card(a: dict, **extra: Any) -> dict:
+    cover = _caa(a.get("cover_mb_release"), a.get("cover_image_id"), 250) or _caa_rg(a.get("mb_release_group"), 250)
     return {
-        "id": a["id"], "artist": a["artist"], "title": a["title"], "year": a["year"],
+        "id": a["id"], "artist": _clean_artist(a["artist"]), "title": a["title"], "year": a["year"],
         "vinyl_versions": a["vinyl_versions"],
-        "cover": _caa(a["cover_mb_release"], a["cover_image_id"], 250),
+        "cover": cover,
         "genres": a["genres"], **extra,
         "url": f"/v1/albums/{a['id']}",
     }
@@ -396,7 +414,7 @@ def album_pressings(
 
 def _pressing_row(r: dict) -> dict:
     return {
-        "id": r["release_id"], "artist": r["artist"], "title": r["title"],
+        "id": r["release_id"], "artist": _clean_artist(r["artist"]), "title": r["title"],
         "country": r["country"], "year": r["year"], "released": r["released"],
         "label": [{"name": n, "catno": c} for n, c in zip(r["labels"], r["catnos"])],
         "format": r["descriptions"], "format_text": r["format_text"], "plants": r["plants"],
@@ -597,13 +615,16 @@ def pressing(release_id: int) -> dict[str, Any]:
         # No pressing-level images: show the album's cover, labelled so nobody mistakes it for this pressing.
         image_list = [{"type": "Front", "of": "album (another pressing)", "url": _caa(a["cover_mb_release"], a["cover_image_id"]),
                        "thumb_250": _caa(a["cover_mb_release"], a["cover_image_id"], 250)}]
+    elif not image_list and a.get("mb_release_group"):
+        image_list = [{"type": "Front", "of": "album (release group)", "url": _caa_rg(a["mb_release_group"], 500),
+                       "thumb_250": _caa_rg(a["mb_release_group"], 250)}]
 
     return {
         "id": release_id,
         "album": {**_album_card(a), "link": p["album_link"], "confidence": p["album_confidence"], "reason": p["album_reason"]},
         "ids": {"discogs_release": release_id, "musicbrainz_releases": [str(m["gid"]) for m in mb],
                 "wikidata": [w["qid"] for w in wd]},
-        "artist": p["artist"], "title": p["title"],
+        "artist": _clean_artist(p["artist"]), "title": p["title"],
         "label": [{"name": n, "catno": c} for n, c in zip(p["labels"], p["catnos"])],
         "country": p["country"], "released": p["released"],
         "format": [{"name": f["name"], "qty": f["qty"], "descriptions": f["descriptions"], "text": f["text"]} for f in formats],
