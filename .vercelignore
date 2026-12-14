@@ -1,10 +1,9 @@
-data/
-web/
-site/
-tests/
-docs/
-scrollcraft/
-.venv/
+/data/
+/site/
+/tests/
+/docs/
+/scrollcraft/
+/.venv/
 __pycache__/
 *.pyc
 .env

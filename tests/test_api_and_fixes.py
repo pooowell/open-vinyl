@@ -266,3 +266,25 @@ def test_vercel_entrypoint_and_kv_rest_env_vars(monkeypatch):
     lim = RateLimiter(require_keys=False)
     client = lim._get_upstash()
     assert client is not None and client.url == "https://example.upstash.io" and client.token == "test-token"
+
+
+def test_clean_artist_and_caa_release_group_cover_fallback():
+    assert api._clean_artist("Sombr (2)") == "Sombr"
+    assert api._clean_artist("Phoenix (14)") == "Phoenix"
+    assert api._clean_artist("Blink-182") == "Blink-182"
+    assert api._clean_artist("21 Savage") == "21 Savage"
+    assert api._clean_artist(None) is None
+
+    card = api._album_card({
+        "id": "m861083",
+        "artist": "Tame Impala (2)",
+        "title": "Currents",
+        "year": 2015,
+        "vinyl_versions": 120,
+        "cover_mb_release": None,
+        "cover_image_id": None,
+        "mb_release_group": "08aa7a6c-3e43-4459-87b2-e47faf3a088a",
+        "genres": ["Electronic"],
+    })
+    assert card["artist"] == "Tame Impala"
+    assert card["cover"] == "https://coverartarchive.org/release-group/08aa7a6c-3e43-4459-87b2-e47faf3a088a/front-250"
