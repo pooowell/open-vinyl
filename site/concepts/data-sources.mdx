@@ -3,12 +3,12 @@ title: "Data sources"
 description: "Where the data comes from, what each source adds, and how much of it exists."
 ---
 
-| Source | Adds | License | Coverage of vinyl pressings |
+| Source | Adds | License | Coverage |
 |---|---|---|---|
-| [Discogs data dumps](https://data.discogs.com/) | Pressings, labels, catalog numbers, formats, identifiers, credits, tracklists | CC0 | All 8.1M |
-| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_Database) | Release groups, extra barcodes, recordings, links | CC0 | 6.5% |
+| [Discogs data dumps](https://data.discogs.com/) | Pressings, labels, catalog numbers, formats, identifiers, credits, tracklists | CC0 | All 8.12M vinyl pressings (3.94M albums) |
+| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_Database) | Release groups, extra barcodes, recordings, 1.86M vinyl ISRCs, links | CC0 | 15.2% of pressings (1.23M) linked to a MusicBrainz release |
 | [Wikidata](https://www.wikidata.org/) | Album items, genres, Wikipedia links | CC0 | 13.2% of pressings sit in an album with a Wikidata item |
-| [Cover Art Archive](https://coverartarchive.org/) | Cover images (linked, never stored) | Owned by the rights holders | 3.7% have a front cover |
+| [Cover Art Archive](https://coverartarchive.org/) | Cover images (linked, never stored; 500px + 1200px) | Owned by the rights holders | 16.3% of albums (643k; 53.3% of top 160k albums) |
 
 <Tip>
 **Use the data for anything**, including commercial use, with no attribution required. Open Vinyl's own additions (album grouping, derived values) are CC0 too. Full terms: [openvinyl.dev/terms](https://openvinyl.dev/terms).
@@ -29,7 +29,7 @@ Share of the 8.1M vinyl pressings that have each field in the source data:
 | Year | 82.9% | 1.38M have no year; see [derived fields](/concepts/derived-fields) |
 | Runout etching | 44.1% | Strongest pressing identifier when present |
 | Pressing plant | 30.1% | Often recoverable from runout marks |
-| Barcode | 13.3% | None before about 1975; under half even in the 2020s |
-| Front cover image | 3.7% | Limits photo identification |
+| Barcode | 13.9% | 1.13M barcodes (Discogs + MusicBrainz backfill); rare before ~1975 |
+| Front cover image | 16.3% of albums | 643k verified CAA covers (53.3% of top 160k albums) |
 
 Some gaps are filled by [derived fields](/concepts/derived-fields); the rest can be sent as [contributions](/guides/contributions). Charts of the whole catalog: [The catalog](/catalog).
