@@ -67,8 +67,12 @@ create index on mbrel (release_id);
 analyze mbrel;
 
 -- pressings
-truncate catalog.pressing, catalog.album;
-insert into catalog.pressing
+truncate catalog.pressing, catalog.album, catalog.album_isrc;
+insert into catalog.pressing (
+    release_id, album_id, album_link, album_confidence, album_reason,
+    artist, title, country, year, released, labels, catnos, descriptions,
+    format_text, plants, has_barcode, runout_count, mb_release, mb_release_source
+)
 select a.release_id, a.album_id, a.link, a.confidence, a.reason,
        (select regexp_replace(string_agg(coalesce(ra.anv, ra.name) || coalesce(' ' || nullif(ra.join_text, ',') || ' ',
                  case when ra.join_text = ',' then ', ' else '' end), '' order by ra.position), '[\s,]+$', '')
@@ -86,7 +90,8 @@ select a.release_id, a.album_id, a.link, a.confidence, a.reason,
               where c.release_id = r.id and c.entity_type_name = 'Pressed By'),
        exists (select 1 from discogs.release_identifier i where i.release_id = r.id and i.type = 'Barcode'),
        (select count(*) from discogs.release_identifier i where i.release_id = r.id and i.type = 'Matrix / Runout'),
-       (select mr.gid from mbrel m join musicbrainz.release mr on mr.id = m.mb_id where m.release_id = r.id)
+       (select mr.gid from mbrel m join musicbrainz.release mr on mr.id = m.mb_id where m.release_id = r.id),
+       case when exists (select 1 from mbrel m where m.release_id = r.id) then 'musicbrainz' end
   from assign a join discogs.release r on r.id = a.release_id;
 analyze catalog.pressing;
 
@@ -211,6 +216,139 @@ update catalog.album a set mb_release_group = k.gid, mb_release_group_source = '
            and lower(al.artist) not in ('various', 'unknown artist')) k
  where a.id = k.id and a.mb_release_group is null;
 
+-- Rule 5b: accent/article/ampersand-normalized (artist, title) match guarded by release year (+/- 2y)
+create temp table mb_rg_year on commit drop as
+select mr.release_group as rg_id, min(rc.date_year) as yr
+  from musicbrainz.release mr
+  join musicbrainz.release_country rc on rc.release = mr.id
+ where rc.date_year between 1880 and 2100
+ group by 1;
+create index on mb_rg_year (rg_id);
+
+create temp table mb_rg_fuzzy on commit drop as
+select distinct on (akey, tkey)
+       discogs.norm_fuzzy(ac.name) as akey,
+       discogs.norm_fuzzy(rg.name) as tkey,
+       rg.gid,
+       y.yr
+  from musicbrainz.release_group rg
+  join musicbrainz.artist_credit ac on ac.id = rg.artist_credit
+  left join mb_rg_front f on f.rg_id = rg.id
+  left join mb_rg_year y on y.rg_id = rg.id
+ where ac.name is not null and rg.name is not null
+   and lower(ac.name) not in ('various artists', 'unknown', '[unknown]')
+   and length(coalesce(discogs.norm_fuzzy(ac.name), '')) >= 3
+   and length(coalesce(discogs.norm_fuzzy(rg.name), '')) >= 3
+ order by akey, tkey, (rg.type = 1) desc, (f.rg_id is not null) desc, rg.id;
+create index on mb_rg_fuzzy (akey, tkey);
+analyze mb_rg_fuzzy;
+
+update catalog.album a set mb_release_group = k.gid, mb_release_group_source = 'artist_title_fuzzy'
+  from (select al.id, mf.gid
+          from catalog.album al
+          join mb_rg_fuzzy mf
+            on mf.akey = discogs.norm_fuzzy(regexp_replace(al.artist, '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g'))
+           and mf.tkey = discogs.norm_fuzzy(al.title)
+         where al.mb_release_group is null
+           and al.artist is not null
+           and lower(al.artist) not in ('various', 'unknown artist')
+           and (al.year is null or mf.yr is null or abs(al.year - mf.yr) <= 2)) k
+ where a.id = k.id and a.mb_release_group is null;
+
+-- Strict Option A pressing-level MusicBrainz linking (vinyl MB releases inside linked release_groups)
+create temp table mb_vinyl_rel on commit drop as
+select r.id as mb_id,
+       r.gid,
+       rg.gid as rg_gid,
+       nullif(ltrim(r.barcode_normalized, '0'), '') as bkey,
+       r.status,
+       array(
+         select distinct v from (
+           select lower(a.name) as v
+             from musicbrainz.release_country rc
+             join musicbrainz.area a on a.id = rc.country
+            where rc.release = r.id
+           union all
+           select case when lower(iso.code) = 'gb' then 'uk' else lower(iso.code) end as v
+             from musicbrainz.release_country rc
+             join musicbrainz.iso_3166_1 iso on iso.area = rc.country
+            where rc.release = r.id
+         ) s where v is not null
+       ) as countries
+  from musicbrainz.release r
+  join musicbrainz.release_group rg on rg.id = r.release_group
+ where exists (
+         select 1 from musicbrainz.medium m
+          where m.release = r.id and m.format in (7, 29, 30, 31, 48, 52, 81, 207)
+       )
+   and exists (select 1 from catalog.album al where al.mb_release_group = rg.gid);
+create index on mb_vinyl_rel (rg_gid, bkey) where bkey is not null;
+create index on mb_vinyl_rel (mb_id);
+analyze mb_vinyl_rel;
+
+-- Pass 2: link unlinked vinyl pressings by exact normalized barcode inside the same release_group
+update catalog.pressing p
+   set mb_release = m.gid, mb_release_source = 'barcode'
+  from (select distinct on (pr.release_id) pr.release_id, vr.gid
+          from catalog.pressing pr
+          join catalog.album al on al.id = pr.album_id and al.mb_release_group is not null
+          join discogs.release_identifier ri
+            on ri.release_id = pr.release_id and ri.type = 'Barcode'
+           and ri.value_normalized is not null and length(ltrim(ri.value_normalized, '0')) >= 8
+          join mb_vinyl_rel vr
+            on vr.rg_gid = al.mb_release_group
+           and vr.bkey = ltrim(ri.value_normalized, '0')
+         where pr.mb_release is null
+         order by pr.release_id,
+                  (pr.country is not null and lower(pr.country) = any(vr.countries)) desc,
+                  (vr.status = 1) desc,
+                  vr.mb_id) m
+ where p.release_id = m.release_id and p.mb_release is null;
+
+-- Pass 3: link remaining unlinked vinyl pressings by catalog number (+ country agreement or unique catno in RG)
+create temp table mb_vinyl_catno on commit drop as
+select vr.rg_gid,
+       rl.catalog_number_normalized as ckey,
+       vr.gid,
+       vr.mb_id,
+       vr.status,
+       vr.countries,
+       count(*) over (partition by vr.rg_gid, rl.catalog_number_normalized) as rg_catno_cnt
+  from mb_vinyl_rel vr
+  join musicbrainz.release_label rl on rl.release = vr.mb_id
+ where rl.catalog_number_normalized is not null
+   and length(rl.catalog_number_normalized) >= 4;
+create index on mb_vinyl_catno (rg_gid, ckey);
+analyze mb_vinyl_catno;
+
+update catalog.pressing p
+   set mb_release = m.gid, mb_release_source = 'catno'
+  from (select distinct on (pr.release_id) pr.release_id, vc.gid
+          from catalog.pressing pr
+          join catalog.album al on al.id = pr.album_id and al.mb_release_group is not null
+          cross join lateral unnest(pr.catnos) as c(raw_catno)
+          join mb_vinyl_catno vc
+            on vc.rg_gid = al.mb_release_group
+           and vc.ckey = discogs.norm_code(c.raw_catno)
+         where pr.mb_release is null
+           and c.raw_catno is not null
+           and length(discogs.norm_code(c.raw_catno)) >= 4
+           and (vc.rg_catno_cnt = 1 or (pr.country is not null and lower(pr.country) = any(vc.countries)))
+         order by pr.release_id,
+                  (pr.country is not null and lower(pr.country) = any(vc.countries)) desc,
+                  (vc.status = 1) desc,
+                  vc.mb_id) m
+ where p.release_id = m.release_id and p.mb_release is null;
+
+-- Backfill has_barcode flag for Discogs pressings whose linked MB vinyl release carries a barcode
+update catalog.pressing p
+   set has_barcode = true
+  from musicbrainz.release mr
+ where p.mb_release = mr.gid
+   and not p.has_barcode
+   and mr.barcode_normalized is not null
+   and length(ltrim(mr.barcode_normalized, '0')) >= 8;
+
 -- Wikidata item, genres and Wikipedia link for master albums
 update catalog.album a set wikidata_qid = w.qid, enwiki_url = w.enwiki_url, wikidata_genres = w.genres
   from (select distinct on (c.value) c.value::bigint as master_id, i.qid, i.enwiki_url,
@@ -263,4 +401,25 @@ update catalog.album a set cover_mb_release = c.release_gid, cover_image_id = c.
  where a.mb_release_group = c.rg_gid
    and a.cover_image_id is null;
 
+-- Compact vinyl-only ISRC -> catalog.album bridge (100% guaranteed vinyl albums via catalog.album)
+insert into catalog.album_isrc (isrc, album_id, recording_gid, track_title)
+select distinct on (upper(trim(i.isrc)), al.id)
+       upper(trim(i.isrc)) as isrc,
+       al.id as album_id,
+       rec.gid as recording_gid,
+       rec.name as track_title
+  from musicbrainz.isrc i
+  join musicbrainz.recording rec on rec.id = i.recording
+  join musicbrainz.track tr on tr.recording = rec.id
+  join musicbrainz.medium med on med.id = tr.medium
+  join musicbrainz.release mr on mr.id = med.release
+  join musicbrainz.release_group rg on rg.id = mr.release_group
+  join catalog.album al on al.mb_release_group = rg.gid
+ order by upper(trim(i.isrc)), al.id,
+          (med.format in (7, 29, 30, 31, 48, 52, 81, 207)) desc,
+          (mr.status = 1) desc,
+          i.id;
+
+analyze catalog.pressing;
 analyze catalog.album;
+analyze catalog.album_isrc;

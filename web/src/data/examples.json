@@ -11,7 +11,8 @@
      "title": "The Bends",
      "year": 1995,
      "vinyl_versions": 26,
-     "cover": "https://coverartarchive.org/release/3e8e8360-aaa6-464e-831f-2cb0e1fdcf87/27724277291-250.jpg",
+     "cover": "https://coverartarchive.org/release/3e8e8360-aaa6-464e-831f-2cb0e1fdcf87/27724277291-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/3e8e8360-aaa6-464e-831f-2cb0e1fdcf87/27724277291-1200.jpg",
      "genres": [
       "Rock"
      ],
@@ -24,7 +25,8 @@
      "title": "Kid A",
      "year": 2000,
      "vinyl_versions": 19,
-     "cover": "https://coverartarchive.org/release/59cc4c93-7b71-4ef4-a7aa-60b37f881a79/21047411414-250.jpg",
+     "cover": "https://coverartarchive.org/release/59cc4c93-7b71-4ef4-a7aa-60b37f881a79/21047411414-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/59cc4c93-7b71-4ef4-a7aa-60b37f881a79/21047411414-1200.jpg",
      "genres": [
       "Electronic",
       "Rock"
@@ -38,7 +40,8 @@
      "title": "OK Computer",
      "year": 1997,
      "vinyl_versions": 42,
-     "cover": "https://coverartarchive.org/release/839966ab-7612-447c-b805-2a36b3e18aa5/32573818398-250.jpg",
+     "cover": "https://coverartarchive.org/release/541a0976-ca45-3c0f-89e5-26bc376f58d1/6175491529-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/541a0976-ca45-3c0f-89e5-26bc376f58d1/6175491529-1200.jpg",
      "genres": [
       "Electronic",
       "Rock"
@@ -51,8 +54,9 @@
      "artist": "Radiohead",
      "title": "In Rainbows",
      "year": 2007,
-     "vinyl_versions": 29,
-     "cover": "https://coverartarchive.org/release/a58f4eb2-9829-37d5-b46c-e8163038e0f5/3559497964-250.jpg",
+     "vinyl_versions": 30,
+     "cover": "https://coverartarchive.org/release/a58f4eb2-9829-37d5-b46c-e8163038e0f5/3559497964-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/a58f4eb2-9829-37d5-b46c-e8163038e0f5/3559497964-1200.jpg",
      "genres": [
       "Electronic",
       "Rock"
@@ -66,7 +70,8 @@
      "title": "Pablo Honey",
      "year": 1993,
      "vinyl_versions": 35,
-     "cover": "https://coverartarchive.org/release/b1a9b282-7f04-4d14-9aea-bcd2b33e3156/8898975548-250.jpg",
+     "cover": "https://coverartarchive.org/release/b1a9b282-7f04-4d14-9aea-bcd2b33e3156/8898975548-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/b1a9b282-7f04-4d14-9aea-bcd2b33e3156/8898975548-1200.jpg",
      "genres": [
       "Rock"
      ],
@@ -79,7 +84,8 @@
      "title": "Creep",
      "year": 1992,
      "vinyl_versions": 11,
-     "cover": "https://coverartarchive.org/release/e8c069b9-5ac3-48f5-93ba-c6e02db81b08/33304403262-250.jpg",
+     "cover": "https://coverartarchive.org/release/52fa0b53-4bad-4bbe-b23b-d82233500fc7/33304404235-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/52fa0b53-4bad-4bbe-b23b-d82233500fc7/33304404235-1200.jpg",
      "genres": [
       "Rock"
      ],
@@ -104,13 +110,14 @@
      "title": "Yoshimi Battles The Pink Robots",
      "year": 2002,
      "vinyl_versions": 14,
-     "cover": "https://coverartarchive.org/release/db57ad01-a627-4008-99f9-f6497658bcc8/34257649639-250.jpg",
+     "cover": "https://coverartarchive.org/release/db57ad01-a627-4008-99f9-f6497658bcc8/34257649639-500.jpg",
+     "cover_lg": "https://coverartarchive.org/release/db57ad01-a627-4008-99f9-f6497658bcc8/34257649639-1200.jpg",
      "genres": [
       "Electronic",
       "Rock"
      ],
      "pressings": {
-      "matched": 5,
+      "matched": 6,
       "of_vinyl_versions": 14,
       "items": [
        {
@@ -180,7 +187,45 @@
         },
         "url": "/v1/pressings/5309158",
         "barcode_source": [
-         "discogs"
+         "discogs",
+         "musicbrainz"
+        ]
+       },
+       {
+        "id": 15329133,
+        "artist": "The Flaming Lips",
+        "title": "Yoshimi Battles The Pink Robots",
+        "country": "US",
+        "year": 2011,
+        "released": "2011",
+        "label": [
+         {
+          "name": "Warner Bros. Records",
+          "catno": "530200-1"
+         }
+        ],
+        "format": [
+         "LP",
+         "Remastered",
+         "Album",
+         "Test Pressing",
+         "Reissue"
+        ],
+        "format_text": null,
+        "plants": [
+         "Schallplattenfabrik Pallas GmbH"
+        ],
+        "has_barcode": true,
+        "runouts": 2,
+        "images": 0,
+        "album": {
+         "id": "m114267",
+         "link": "discogs_master",
+         "confidence": 1.0
+        },
+        "url": "/v1/pressings/15329133",
+        "barcode_source": [
+         "musicbrainz"
         ]
        },
        {
@@ -257,7 +302,8 @@
         },
         "url": "/v1/pressings/30551773",
         "barcode_source": [
-         "discogs"
+         "discogs",
+         "musicbrainz"
         ]
        },
        {
@@ -295,7 +341,8 @@
         },
         "url": "/v1/pressings/37867968",
         "barcode_source": [
-         "discogs"
+         "discogs",
+         "musicbrainz"
         ]
        }
       ]
@@ -314,8 +361,9 @@
     "artist": "Pink Floyd",
     "title": "The Dark Side Of The Moon",
     "year": 1973,
-    "vinyl_versions": 674,
-    "cover": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818-250.jpg",
+    "vinyl_versions": 675,
+    "cover": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818-500.jpg",
+    "cover_lg": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818-1200.jpg",
     "genres": [
      "Rock"
     ],
@@ -326,7 +374,9 @@
    },
    "ids": {
     "discogs_release": 367104,
-    "musicbrainz_releases": [],
+    "musicbrainz_releases": [
+     "24824319-9bb8-3d1e-a2c5-b8b864dafd1b"
+    ],
     "wikidata": [
      "Q113090678"
     ]
@@ -553,14 +603,94 @@
    "images": [
     {
      "type": "Front",
-     "of": "album (another pressing)",
-     "url": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818.jpg",
-     "thumb_250": "https://coverartarchive.org/release/b84ee12a-09ef-421b-82de-0441a926375b/1611507818-250.jpg"
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379558376.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379558376-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379558376-250.jpg"
+    },
+    {
+     "type": "Back",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379563752.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379563752-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379563752-250.jpg"
+    },
+    {
+     "type": "Booklet",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379570024.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379570024-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379570024-250.jpg"
+    },
+    {
+     "type": "Booklet",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379572635.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379572635-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379572635-250.jpg"
+    },
+    {
+     "type": "Medium",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379577351.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379577351-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379577351-250.jpg"
+    },
+    {
+     "type": "Medium",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379582893.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379582893-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379582893-250.jpg"
+    },
+    {
+     "type": "Poster",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379596933.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379596933-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379596933-250.jpg"
+    },
+    {
+     "type": "Poster",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379599292.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379599292-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379599292-250.jpg"
+    },
+    {
+     "type": "Sticker",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379603849.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379603849-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/4379603849-250.jpg"
+    },
+    {
+     "type": "Other",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255928692.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255928692-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255928692-250.jpg"
+    },
+    {
+     "type": "Other",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255929608.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255929608-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255929608-250.jpg"
+    },
+    {
+     "type": "Other",
+     "of": "this pressing",
+     "url": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255940142.jpg",
+     "thumb_500": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255940142-500.jpg",
+     "thumb_250": "https://coverartarchive.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b/30255940142-250.jpg"
     }
    ],
    "links": {
     "discogs": "https://www.discogs.com/release/367104",
-    "musicbrainz": []
+    "musicbrainz": [
+     "https://musicbrainz.org/release/24824319-9bb8-3d1e-a2c5-b8b864dafd1b"
+    ]
    },
    "derived": [
     {
@@ -574,11 +704,15 @@
    "conflicts": [],
    "provenance": {
     "discogs": {
-     "dump": "2026-11-01",
+     "dump": "2026-12-01",
      "data_quality": "Needs Vote",
      "license": "CC0"
     },
-    "musicbrainz": null,
+    "musicbrainz": {
+     "linked": 1,
+     "link_source": "catno",
+     "license": "CC0"
+    },
     "images": "links to the Cover Art Archive; images are not CC0 and are not stored",
     "derived": "rules and their measured precision: GET /v1/derived/rules"
    },

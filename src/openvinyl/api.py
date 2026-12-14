@@ -3,7 +3,7 @@
 The API serves data; narrowing a pressing down step by step is an application concern.
 
     POST /v1/identify                 cover photo -> album candidates
-    GET  /v1/albums?q= | ?barcode=    text or barcode -> albums (barcode adds the matching pressings)
+    GET  /v1/albums?q= | ?barcode= | ?isrc=  text, barcode or ISRC -> albums
     GET  /v1/albums/match             batch resolve up to 25 text or barcode queries in one request
     GET  /v1/albums/{id}              one album
     GET  /v1/albums/{id}/pressings    its pressings, filterable, with facet counts
@@ -276,19 +276,18 @@ def _album_card(a: dict, **extra: Any) -> dict:
 
 
 @app.get("/v1/albums", tags=["Albums"], summary='Find albums',
-          description='Find albums by text (`q`) or by `barcode`. Both return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nText search matches artist and title in any order, ignores "the", and ranks well-known albums above one-off releases with a similar name.')
+          description='Find albums by text (`q`), by `barcode`, or by `isrc` (1–50 comma-separated 12-character recording ISRCs). All three return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nText search matches artist and title in any order, ignores "the", and ranks well-known albums above one-off releases with a similar name.')
 def albums(q: str | None = Query(None, min_length=2, description="artist and/or title, any order"),
            barcode: str | None = Query(None, description="as printed; spaces, dashes and leading zeros are fine"),
+           isrc: str | None = Query(None, description="1 to 50 comma-separated ISRCs (e.g. USUM71502498)"),
            limit: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    """Find albums by text or by barcode. Both return the same album cards.
-
-    With a barcode, each album also carries the pressings that have that barcode. Apps that only
-    want the album (cover, title, tracklist via /v1/albums/{id}) can ignore them.
-    """
+    """Find albums by text, by barcode, or by ISRC. All return the same album cards."""
+    if isrc:
+        return _albums_by_isrc(isrc)
     if barcode:
         return _albums_by_barcode(barcode)
     if not q:
-        raise HTTPException(400, "give q (artist and/or title) or barcode")
+        raise HTTPException(400, "give q (artist and/or title), barcode, or isrc")
     q_clean = q.strip()
     if len(q_clean) < 2:
         raise HTTPException(422, "q must have at least 2 non-space characters")
@@ -309,6 +308,56 @@ def albums(q: str | None = Query(None, min_length=2, description="artist and/or 
                  order by rank desc
                  limit %(limit)s""", {"q": q_clean.lower(), "limit": limit}).fetchall()
     return {"query": q_clean, "count": len(rows), "albums": [_album_card(r, score=round(r["score"], 2)) for r in rows]}
+
+
+_ISRC_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{3}\d{7}$")
+
+
+def _parse_isrcs(raw: str) -> list[str]:
+    """Parse 1..50 comma-separated ISRCs (dashes/spaces ignored, uppercased, deduplicated in order)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for part in raw.split(","):
+        code = re.sub(r"[\s-]+", "", part).upper()
+        if not code:
+            continue
+        if not _ISRC_RE.fullmatch(code):
+            raise HTTPException(422, f"invalid ISRC {part.strip()!r}: expected 12 characters like USUM71502498")
+        if code not in seen:
+            seen.add(code)
+            out.append(code)
+    if not out:
+        raise HTTPException(422, "give at least one valid 12-character ISRC")
+    if len(out) > 50:
+        raise HTTPException(422, "at most 50 ISRCs per request")
+    return out
+
+
+def _albums_by_isrc(raw_isrcs: str) -> dict[str, Any]:
+    """Resolve 1..50 song ISRCs to matching vinyl albums via catalog.album_isrc."""
+    codes = _parse_isrcs(raw_isrcs)
+    with _conn() as conn:
+        rows = conn.execute(
+            f"""select ai.isrc, ai.recording_gid, ai.track_title, {ALBUM_COLS}
+                  from catalog.album_isrc ai
+                  join catalog.album a on a.id = ai.album_id
+                 where ai.isrc = any(%s)
+                 order by ai.isrc, a.vinyl_versions desc, a.year nulls last, a.id""",
+            (codes,),
+        ).fetchall()
+    grouped: dict[str, list[dict]] = {}
+    for r in rows:
+        grouped.setdefault(r["isrc"], []).append(r)
+    results = []
+    for code in codes:
+        hits = grouped.get(code, [])
+        results.append({
+            "isrc": code,
+            "recording_mbid": str(hits[0]["recording_gid"]) if hits else None,
+            "track_title": hits[0]["track_title"] if hits else None,
+            "albums": [_album_card(h) for h in hits[:10]],
+        })
+    return {"query": {"isrc": codes}, "count": sum(1 for r in results if r["albums"]), "results": results}
 
 
 def _barcode_pressing_rows(conn: psycopg.Connection, variants: list[str]) -> list[dict]:
@@ -728,12 +777,14 @@ def pressing(release_id: int) -> dict[str, Any]:
                 where release_id = %s and (role ilike '%%lacquer cut%%' or role ilike '%%mastered by%%')""",
             (release_id, release_id)).fetchall()
         mb = conn.execute(
-            """select mr.id, mr.gid, mr.barcode, mr.barcode_normalized,
+            """select distinct on (mr.id) mr.id, mr.gid, mr.barcode, mr.barcode_normalized,
                       (select name from musicbrainz.release_status s where s.id = mr.status) as status,
                       (select name from musicbrainz.release_packaging p where p.id = mr.packaging) as packaging
-                 from musicbrainz.discogs_xref x join musicbrainz.release mr on mr.id = x.mb_id
-                where x.mb_entity = 'release' and x.discogs_entity = 'release' and x.discogs_id = %s
-                order by mr.id""", (release_id,)).fetchall()
+                 from musicbrainz.release mr
+                where mr.gid = %s
+                   or mr.id in (select x.mb_id from musicbrainz.discogs_xref x
+                                 where x.mb_entity = 'release' and x.discogs_entity = 'release' and x.discogs_id = %s)
+                order by mr.id""", (p["mb_release"], release_id)).fetchall()
         images = conn.execute(
             """select ca.id, at.name as type, mr.gid
                  from cover_art_archive.cover_art ca
@@ -797,7 +848,7 @@ def pressing(release_id: int) -> dict[str, Any]:
         "conflicts": conflicts,
         "provenance": {
             "discogs": {"dump": str(raw["dump_date"]), "data_quality": raw["data_quality"], "license": "CC0"},
-            "musicbrainz": {"linked": len(mb), "license": "CC0"} if mb else None,
+            "musicbrainz": {"linked": len(mb), "link_source": p.get("mb_release_source"), "license": "CC0"} if mb else None,
             "images": "links to the Cover Art Archive; images are not CC0 and are not stored",
             "derived": "rules and their measured precision: GET /v1/derived/rules",
         },
