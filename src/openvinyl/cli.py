@@ -146,6 +146,49 @@ def cmd_derive(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check_upstream(args: argparse.Namespace) -> int:
+    import json
+
+    from openvinyl import pipeline
+
+    status = pipeline.check_upstream(wikidata_max_age_days=args.wikidata_max_age_days)
+    if args.github_output:
+        pipeline.write_github_outputs(status, args.github_output)
+    if args.json:
+        print(json.dumps(status, indent=2))
+    else:
+        for k, v in status.items():
+            print(f"{k}: {v}")
+    return 0
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    from openvinyl import pipeline
+
+    log = lambda m: print(m, flush=True)  # noqa: E731
+    if args.source == "discogs":
+        dump, files = pipeline.fetch_discogs(args.dump, log=log)
+        log(f"fetch: discogs {dump} ready ({len(files)} files)")
+    else:
+        export, files = pipeline.fetch_musicbrainz(args.export, log=log)
+        log(f"fetch: musicbrainz {export} ready ({len(files)} files)")
+    return 0
+
+
+def cmd_quality_gate(args: argparse.Namespace) -> int:
+    from openvinyl import pipeline
+
+    pipeline.run_quality_gates(
+        min_albums=args.min_albums,
+        min_pressings=args.min_pressings,
+        min_covers=args.min_covers,
+        min_isrcs=args.min_isrcs,
+        min_holdout_precision=args.min_precision,
+        log=lambda m: print(m, flush=True),
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="openvinyl")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -192,6 +235,23 @@ def main(argv: list[str] | None = None) -> int:
     emb.add_argument("--limit", type=int, default=1000, help="covers to embed in this run")
     emb.add_argument("--workers", type=int, default=4, help="parallel image downloads")
     emb.set_defaults(func=cmd_embed_covers)
+    cu = sub.add_parser("check-upstream", help="check whether newer Discogs, MusicBrainz or Wikidata dumps exist")
+    cu.add_argument("--json", action="store_true", help="print result as JSON")
+    cu.add_argument("--github-output", help="append key=value lines to a GITHUB_OUTPUT file")
+    cu.add_argument("--wikidata-max-age-days", type=int, default=25)
+    cu.set_defaults(func=cmd_check_upstream)
+    ft = sub.add_parser("fetch", help="download and SHA256-verify upstream dumps")
+    ft.add_argument("source", choices=["discogs", "musicbrainz"])
+    ft.add_argument("--dump", help="Discogs dump date (YYYY-MM-01; default: latest)")
+    ft.add_argument("--export", help="MusicBrainz export folder (YYYYMMDD-HHMMSS; default: LATEST)")
+    ft.set_defaults(func=cmd_fetch)
+    qg = sub.add_parser("quality-gate", help="run pre-publish data quality assertions against local Postgres")
+    qg.add_argument("--min-albums", type=int, default=3_800_000)
+    qg.add_argument("--min-pressings", type=int, default=8_000_000)
+    qg.add_argument("--min-covers", type=int, default=600_000)
+    qg.add_argument("--min-isrcs", type=int, default=100_000)
+    qg.add_argument("--min-precision", type=float, default=0.94)
+    qg.set_defaults(func=cmd_quality_gate)
     args = parser.parse_args(argv)
     return args.func(args)
 

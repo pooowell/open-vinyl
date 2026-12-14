@@ -27,9 +27,12 @@ import psycopg
 
 from openvinyl import db
 
-# MusicBrainz releases the API can reach: linked to a Discogs *vinyl* pressing.
+# MusicBrainz releases the API can reach: linked to a Discogs *vinyl* pressing via URL xref or B1 barcode/catno rules.
 MB_IDS = """(select x.mb_id from musicbrainz.discogs_xref x join catalog.pressing p on p.release_id = x.discogs_id
-              where x.mb_entity = 'release' and x.discogs_entity = 'release')"""
+              where x.mb_entity = 'release' and x.discogs_entity = 'release'
+             union
+             select r.id from musicbrainz.release r join catalog.pressing p on p.mb_release = r.gid
+              where p.mb_release is not null)"""
 # Company roles shown on a pressing (api.py, GET /v1/pressings/{id}).
 COMPANY_ROLES = ("'Pressed By','Mastered At','Lacquer Cut At','Manufactured By','Plated By','Made By',"
                  "'Printed By','Distributed By'")
@@ -40,9 +43,10 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("discogs.release", "id, title, master_id, is_main_release, country, released, genres, styles, data_quality, "
                         "dump_date, jsonb_strip_nulls(jsonb_build_object('notes', raw->'notes')) as raw", None),
     ("discogs.release_label", None, None),
-    # Lookups need these first (search, barcode); the big track and credit tables can come after.
+    # Lookups need these first (search, barcode, ISRC); the big track and credit tables can come after.
     ("catalog.album", None, None),
     ("catalog.pressing", None, None),
+    ("catalog.album_isrc", None, None),
     ("discogs.release_identifier", None, None),
     ("discogs.release_format", None, None),
     ("discogs.release_company", None, f"entity_type_name in ({COMPANY_ROLES})"),
