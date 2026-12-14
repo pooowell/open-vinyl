@@ -17,7 +17,7 @@ COPY src ./src
 COPY db ./db
 RUN uv sync --frozen --no-dev
 
-# One process: rate-limit buckets live in memory (see docs/design.md). Railway sets $PORT.
-# No --proxy-headers: it would trust the first X-Forwarded-For entry, which callers control.
-# api.client_ip reads the entry Railway's proxy appends instead.
+# Single container entrypoint for self-hosters (set PORT as needed; optional UPSTASH_REDIS_REST_*
+# enables shared multi-replica rate limits). --no-proxy-headers avoids trusting spoofed leading
+# X-Forwarded-For values; api.client_ip reads trusted proxy headers instead.
 CMD ["sh", "-c", "uvicorn openvinyl.api:app --host 0.0.0.0 --port ${PORT:-8000} --no-proxy-headers"]

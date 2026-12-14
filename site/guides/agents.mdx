@@ -36,7 +36,9 @@ claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp
 | Tool | Use it for | REST equivalent |
 |---|---|---|
 | `lookup_barcode` | A barcode from the back cover. The most reliable input. | `GET /v1/albums?barcode=` |
+| `lookup_isrc` | Resolve 1–50 song ISRCs to matching vinyl albums and MusicBrainz recording IDs | `GET /v1/albums?isrc=` |
 | `search_albums` | Artist and/or title, any order | `GET /v1/albums?q=` |
+| `batch_match_albums` | Resolve up to 25 text or `barcode:` queries in one call | `GET /v1/albums/match` |
 | `get_album` | One album's details and links | `GET /v1/albums/{id}` |
 | `list_pressings` | An album's pressings, filtered, with facet counts | `GET /v1/albums/{id}/pressings` |
 | `find_pressings_by_code` | Catalog number, runout etching or barcode | `GET /v1/search` |
@@ -46,7 +48,7 @@ The server also sends instructions on how to identify a record (barcode first, t
 
 ## Getting started
 
-Once the server is connected, the agent introduces what it can do the first time you use it: identify a record from a barcode, artist and title, catalog number or runout, narrow it to the exact pressing, and show the tracklist. Then it asks what record you have.
+Once the server is connected, the agent introduces what it can do the first time you use it: identify a vinyl record from a barcode, song ISRC, artist and title, catalog number or runout, narrow it to the exact pressing, and show the tracklist. Then it asks what record you have.
 
 In Claude Code you can also run the `start` prompt any time: `/mcp__open-vinyl__start`.
 

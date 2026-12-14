@@ -25,6 +25,14 @@ claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp
 curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac"
 ```
 
+```bash Song ISRCs (up to 50)
+curl "https://api.openvinyl.dev/v1/albums?isrc=USUM71502498,USLIC0601867"
+```
+
+```bash Batch match (up to 25)
+curl "https://api.openvinyl.dev/v1/albums/match?q=Tame+Impala+Currents&q=Fleetwood+Mac+Rumours&per_query=1"
+```
+
 ```bash Runout etching
 curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2"
 ```

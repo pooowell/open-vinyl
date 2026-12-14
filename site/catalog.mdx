@@ -43,14 +43,16 @@ Albums by genre, top 10. An album can have more than one genre.
 
 | Total | Count |
 |---|---|
-| Vinyl pressings | 8,095,349 |
-| Albums | 3,926,181 |
-| Tracks | 54,990,473 |
+| Vinyl pressings | 8,121,525 |
+| Albums | 3,938,197 |
+| Tracks | 55,200,469 |
 | Labels | 499,520 |
 | Artist names | 1,671,056 |
 | Countries and regions | 273 |
-| Pressings with a barcode | 1,075,752 |
-| Pressings with a runout etching | 3,573,694 |
+| Pressings with a barcode | 1,128,214 |
+| Pressings with a runout etching | 3,590,000+ |
+| Distinct song ISRCs mapped to vinyl | 1,864,318 |
+| Albums with verified Cover Art Archive front art | 643,054 |
 
 | Decade | Pressings |
 |---|---|
@@ -96,13 +98,13 @@ Albums by genre, top 10. An album can have more than one genre.
 export const CatalogTotals = () => {
   const totals = [
     { label: "vinyl pressings", value: "8.1M" },
-    { label: "albums", value: "3.9M" },
-    { label: "tracks", value: "55M" },
-    { label: "labels", value: "500k" },
-    { label: "artist names", value: "1.67M" },
+    { label: "albums", value: "3.94M" },
+    { label: "tracks", value: "55.2M" },
+    { label: "distinct song ISRCs", value: "1.86M" },
+    { label: "verified album covers", value: "643k" },
     { label: "countries and regions", value: "273" },
-    { label: "pressings with a barcode", value: "1.08M" },
-    { label: "pressings with a runout", value: "3.57M" },
+    { label: "pressings with a barcode", value: "1.13M" },
+    { label: "pressings with a runout", value: "3.59M" },
   ];
   return (
     <div className="not-prose" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>

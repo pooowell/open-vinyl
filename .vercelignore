@@ -2,7 +2,6 @@
 /site/
 /tests/
 /docs/
-/scrollcraft/
 /.venv/
 __pycache__/
 *.pyc
