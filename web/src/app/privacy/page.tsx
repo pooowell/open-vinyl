@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "2026-11-18";
+const UPDATED = "2026-12-14";
 const EMAIL = "hello@openvinyl.dev";
 
 export default function Privacy() {
@@ -39,8 +39,9 @@ export default function Privacy() {
       <Section title="the api (api.openvinyl.dev)">
         <ul className="grid list-disc gap-2 pl-5">
           <li>
-            your ip address is used to apply rate limits. those counters live in memory and are never written to our
-            database. our host, railway, keeps standard request logs that include ip addresses.
+            your ip address is used to apply rate limits. those short-lived counters live in ephemeral memory / redis
+            and are never written to our catalog database. our hosting providers (vercel, neon, upstash) keep standard
+            infrastructure logs that include ip addresses.
           </li>
           <li>if you were given an api key, we store a hash of it, never the key itself.</li>
           <li>

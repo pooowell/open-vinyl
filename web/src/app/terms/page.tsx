@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/terms" },
 };
 
-const UPDATED = "2026-11-18";
+const UPDATED = "2026-12-14";
 
 export default function Terms() {
   return (
@@ -77,8 +77,9 @@ export default function Terms() {
         <ul className="grid list-disc gap-2 pl-5">
           <li>there are no accounts, no cookies and no analytics on this site.</li>
           <li>
-            the api uses your ip address to apply rate limits. those counters live in memory and aren&apos;t written to
-            our database. our hosting providers (railway, vercel) keep standard request logs that include ip addresses.
+            the api uses your ip address to apply rate limits. those short-lived counters live in ephemeral memory /
+            redis and aren&apos;t written to our catalog database. our hosting providers (vercel, neon, upstash) keep
+            standard infrastructure logs that include ip addresses.
           </li>
           <li>
             if you submit a correction through the contributions api, we keep what you send (the values, your app&apos;s

@@ -40,6 +40,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field
 
 from openvinyl import db
@@ -48,6 +49,18 @@ from openvinyl.keys import RateLimiter
 app = FastAPI(title="Open Vinyl API", version="0.2.0",
               description="Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), "
                           "Wikidata (CC0) and Cover Art Archive links.")
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(PoolTimeout)
+async def _db_unavailable(_request: Request, exc: Exception) -> JSONResponse:
+    """Return a clean retryable 503 on transient serverless Postgres cold starts or pool blips."""
+    print(f"db unavailable: {exc!r}", flush=True)
+    return JSONResponse(
+        {"detail": "Catalog database is temporarily unavailable. Please retry in a moment."},
+        status_code=503,
+        headers={"Retry-After": "2"},
+    )
 
 # ---------------------------------------------------------------- keys and rate limits
 

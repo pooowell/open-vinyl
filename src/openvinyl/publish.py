@@ -20,10 +20,8 @@ while a table loads, so refreshes should run in a quiet window; see docs/design.
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from typing import Callable
-from urllib.parse import parse_qs, unquote, urlparse
 
 import psycopg
 
@@ -72,23 +70,7 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     # cover.embedding is left out while /v1/identify is off on the hosted API; add it back to enable it.
 ]
 
-def _pg_env(url: str) -> dict[str, str]:
-    """Connection settings as PG* environment variables, so passwords never appear in process arguments."""
-    u = urlparse(url)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
-    env.update({"PGHOST": u.hostname or "localhost", "PGPORT": str(u.port or 5432),
-                "PGDATABASE": (u.path or "/").lstrip("/") or "postgres"})
-    if u.username:
-        env["PGUSER"] = unquote(u.username)
-    if u.password:
-        env["PGPASSWORD"] = unquote(u.password)
-    for k, v in parse_qs(u.query).items():
-        if k == "sslmode":
-            env["PGSSLMODE"] = v[0]
-    return env
-
-
-CHUNK_ROWS = 20_000
+CHUNK_ROWS = int(os.environ.get("OPENVINYL_PUBLISH_CHUNK_ROWS", "250000"))
 RETRIES = 10
 
 
@@ -103,41 +85,70 @@ def _chunk_key(conn: psycopg.Connection, table: str) -> str:
 
 def _copy_in_chunks(target_url: str, table: str, select: str, col_list: str, where: str | None,
                     log: Callable[[str], None], resume: bool = False) -> int:
-    """Copy a table in key ranges of ~CHUNK_ROWS rows, each its own transaction, retrying failed ranges.
+    """Copy a table in key ranges of ~CHUNK_ROWS rows over persistent psycopg connections.
 
-    A long single COPY over the internet failed with corrupted bytes ("bad record mac" under TLS). A
-    failed range rolls back on the target, so retrying it is safe and the rest of the table keeps going.
+    Each chunk commits in its own transaction and reconnects automatically on transient TLS/network
+    errors, avoiding thousands of psql subprocess forks while remaining crash-resumable.
     """
     with db.connect() as local:
         key = _chunk_key(local, table)
         filt = f"where {where}" if where else ""
-        bounds = [r[0] for r in local.execute(
+        raw_bounds = [r[0] for r in local.execute(
             f"""select k from (select "{key}" as k, row_number() over (order by "{key}") as rn
                                  from {table} {filt}) s where rn % {CHUNK_ROWS} = 1""").fetchall()]
+        # Deduplicate strictly increasing boundaries so multi-row keys (e.g. release_id on release_track)
+        # never overlap across adjacent chunks.
+        bounds = sorted(set(raw_bounds))
     if not bounds:
         return 0
     total = 0
-    for i, lo in enumerate(bounds):
-        hi = bounds[i + 1] if i + 1 < len(bounds) else None
-        rng = f'"{key}" >= {_lit(lo)}' + (f' and "{key}" < {_lit(hi)}' if hi is not None else "")
-        query = f"select {select} from {table} where {rng}" + (f" and ({where})" if where else "")
-        if resume:
-            with psycopg.connect(target_url) as t:
-                done = t.execute(f"select count(*) from {table} where {rng}").fetchone()[0]
-            if done:
-                total += done
-                continue
-        for attempt in range(1, RETRIES + 1):
+    local_conn = db.connect()
+    target_conn = psycopg.connect(target_url)
+    try:
+        for i, lo in enumerate(bounds):
+            hi = bounds[i + 1] if i + 1 < len(bounds) else None
+            rng = f'"{key}" >= {_lit(lo)}' + (f' and "{key}" < {_lit(hi)}' if hi is not None else "")
+            query = f"select {select} from {table} where {rng}" + (f" and ({where})" if where else "")
+            if resume:
+                done = target_conn.execute(f"select count(*) from {table} where {rng}").fetchone()[0]
+                if done:
+                    total += done
+                    continue
+            for attempt in range(1, RETRIES + 1):
+                try:
+                    total += _stream_copy(local_conn, target_conn, f"copy ({query}) to stdout",
+                                          f"copy {table} ({col_list}) from stdin")
+                    break
+                except (psycopg.Error, OSError, RuntimeError) as e:
+                    try:
+                        target_conn.rollback()
+                    except Exception:
+                        pass
+                    if attempt == RETRIES:
+                        raise
+                    log(f"publish: {table} chunk {i + 1}/{len(bounds)} failed ({str(e)[:100]}); retry {attempt}")
+                    time.sleep(min(30, 2 * attempt))
+                    for conn_name in ("local", "target"):
+                        try:
+                            if conn_name == "local":
+                                local_conn.close()
+                                local_conn = db.connect()
+                            else:
+                                target_conn.close()
+                                target_conn = psycopg.connect(target_url)
+                        except Exception:
+                            if conn_name == "local":
+                                local_conn = db.connect()
+                            else:
+                                target_conn = psycopg.connect(target_url)
+            if (i + 1) % 5 == 0 or i + 1 == len(bounds):
+                log(f"publish:   {table} {i + 1}/{len(bounds)} chunks, {total:,} rows")
+    finally:
+        for c in (local_conn, target_conn):
             try:
-                total += _pipe(target_url, f"copy ({query}) to stdout", f"copy {table} ({col_list}) from stdin")
-                break
-            except RuntimeError as e:
-                if attempt == RETRIES:
-                    raise
-                log(f"publish: {table} chunk {i + 1}/{len(bounds)} failed ({str(e)[:80]}); retry {attempt}")
-                time.sleep(2 * attempt)
-        if (i + 1) % 10 == 0 or i + 1 == len(bounds):
-            log(f"publish:   {table} {i + 1}/{len(bounds)} chunks, {total:,} rows")
+                c.close()
+            except Exception:
+                pass
     return total
 
 
@@ -148,17 +159,15 @@ def _lit(v: object) -> str:
     return "'" + str(v).replace("'", "''") + "'"
 
 
-def _pipe(target_url: str, copy_out: str, copy_in: str) -> int:
-    """psql COPY out of the local database piped into psql COPY into the target. Returns rows copied."""
-    src = subprocess.Popen(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", copy_out],
-                           env=_pg_env(db.database_url()), stdout=subprocess.PIPE)
-    dst = subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", copy_in],
-                         env=_pg_env(target_url), stdin=src.stdout, capture_output=True, text=True)
-    src.stdout.close()
-    if src.wait() != 0 or dst.returncode != 0:
-        raise RuntimeError(f"copy failed: {dst.stderr.strip()[:500]}")
-    out = dst.stdout.strip()  # "COPY 12345"
-    return int(out.split()[-1]) if out.startswith("COPY") else -1
+def _stream_copy(local: psycopg.Connection, target: psycopg.Connection, copy_out: str, copy_in: str) -> int:
+    """Stream COPY TO STDOUT directly into COPY FROM STDIN over psycopg connections."""
+    with local.cursor() as lcur, target.cursor() as tcur:
+        with lcur.copy(copy_out) as src, tcur.copy(copy_in) as dst:
+            while data := src.read():
+                dst.write(data)
+        rows = tcur.rowcount
+    target.commit()
+    return rows if rows is not None and rows >= 0 else 0
 
 
 def _columns(conn: psycopg.Connection, table: str) -> list[str]:
@@ -258,6 +267,11 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
             rows = _copy_in_chunks(target_url, table, select or col_list, col_list, where, log, resume)
 
             with psycopg.connect(target_url) as t:
+                # Boost index build memory when allowed by the host (speeds up GIN/BTree builds 3-5x).
+                try:
+                    t.execute("set maintenance_work_mem = '512MB'")
+                except psycopg.Error:
+                    t.rollback()
                 # Rebuild every index we dropped now OR in an earlier crashed publish attempt.
                 to_rebuild = t.execute(
                     """select index_name, indexdef from ops.publish_dropped_indexes
@@ -270,6 +284,7 @@ def publish(target_url: str, only: list[str] | None = None, log: Callable[[str],
                         "delete from ops.publish_dropped_indexes where schema_name = %s and index_name = %s",
                         (schema, idx),
                     )
+                    t.commit()
                 t.execute(f"analyze {table}")
                 t.commit()
             log(f"publish: {table:<34} {rows:>12,} rows  {len(to_rebuild)} indexes  {time.monotonic() - t0:7.1f}s")
