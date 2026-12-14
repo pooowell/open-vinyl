@@ -367,3 +367,51 @@ def test_db_operational_error_returns_503_with_retry_after(monkeypatch):
     assert r.status_code == 503
     assert r.headers.get("retry-after") == "2"
     assert "temporarily unavailable" in r.json()["detail"].lower()
+
+
+def test_health_uses_exact_ingest_run_counts_without_full_table_scan(monkeypatch):
+    queries: list[str] = []
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+        def fetchone(self):
+            return self._rows[0] if self._rows else None
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            queries.append(sql)
+            if "ops.ingest_run" in sql:
+                return _FakeCur([{
+                    "source": "catalog",
+                    "entity": "album+pressing",
+                    "dump_date": "2026-12-14",
+                    "status": "succeeded",
+                    "finished_at": "2026-12-14T18:16:00Z",
+                    "records_seen": 8121525,
+                    "records_kept": 3938197,
+                }])
+            if "pg_class" in sql:
+                return _FakeCur([{"n": 0}])
+            if "cover.embedding" in sql:
+                return _FakeCur([{"n": 0}])
+            raise AssertionError(f"unexpected full scan query: {sql}")
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    client = TestClient(api.app)
+    r = client.get("/v1/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["albums"] == 3938197
+    assert body["pressings"] == 8121525
+    assert not any("from catalog.album" in q or "from catalog.pressing" in q for q in queries)
