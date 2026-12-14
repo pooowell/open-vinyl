@@ -12,7 +12,7 @@
           "Albums"
         ],
         "summary": "Find albums",
-        "description": "Find albums by text (`q`) or by `barcode`. Both return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
+        "description": "Find albums by text (`q`), by `barcode`, or by `isrc` (1–50 comma-separated 12-character recording ISRCs). All three return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
         "operationId": "albums_v1_albums_get",
         "parameters": [
           {
@@ -51,6 +51,24 @@
               "title": "Barcode"
             },
             "description": "as printed; spaces, dashes and leading zeros are fine"
+          },
+          {
+            "name": "isrc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 to 50 comma-separated ISRCs (e.g. USUM71502498)",
+              "title": "Isrc"
+            },
+            "description": "1 to 50 comma-separated ISRCs (e.g. USUM71502498)"
           },
           {
             "name": "limit",

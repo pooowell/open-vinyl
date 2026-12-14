@@ -55,12 +55,17 @@ def build(api: Any) -> MCPServer:
 
         Returns `match` (one_pressing, one_album, several_albums or none) and album cards; each album
         carries the pressings that have this barcode. 99% of barcodes land on a single album."""
-        return call(api.albums, q=None, barcode=barcode, limit=20)
+        return call(api.albums, q=None, barcode=barcode, isrc=None, limit=20)
+
+    @server.tool(title="Look up ISRCs")
+    def lookup_isrc(isrcs: list[str]) -> dict[str, Any]:
+        """Resolve 1 to 50 song ISRCs (e.g. ['USUM71502498']) to vinyl album cards and MusicBrainz recording IDs."""
+        return call(api.albums, q=None, barcode=None, isrc=",".join(isrcs[:50]), limit=20)
 
     @server.tool(title="Search albums")
     def search_albums(query: str, limit: int = 10) -> dict[str, Any]:
         """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
-        return call(api.albums, q=query, barcode=None, limit=min(limit, 50))
+        return call(api.albums, q=query, barcode=None, isrc=None, limit=min(limit, 50))
 
     @server.tool(title="Batch match albums")
     def batch_match_albums(queries: list[str], per_query: int = 3) -> dict[str, Any]:

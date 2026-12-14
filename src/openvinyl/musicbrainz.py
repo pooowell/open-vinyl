@@ -49,7 +49,7 @@ PARTS = {
         "file": "mbdump.tar.bz2",
         "schema": "musicbrainz",
         "member_prefix": "mbdump/",
-        "tables": ["recording", "track"],
+        "tables": ["recording", "track", "isrc"],
         "after": [],
     },
     "cover-art": {

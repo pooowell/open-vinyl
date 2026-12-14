@@ -415,3 +415,27 @@ def test_health_uses_exact_ingest_run_counts_without_full_table_scan(monkeypatch
     assert body["albums"] == 3938197
     assert body["pressings"] == 8121525
     assert not any("from catalog.album" in q or "from catalog.pressing" in q for q in queries)
+
+
+def test_isrc_parsing_and_validation():
+    assert api._parse_isrcs("us-um7-15-02498, USUM71502498, usug11904206") == ["USUM71502498", "USUG11904206"]
+
+    client = TestClient(api.app, raise_server_exceptions=False)
+    assert client.get("/v1/albums?isrc=NOT_AN_ISRC").status_code == 422
+    too_many = ",".join(f"USUM715{i:05d}" for i in range(51))
+    assert client.get(f"/v1/albums?isrc={too_many}").status_code == 422
+
+
+def test_pipeline_checksum_parser_and_github_output(tmp_path):
+    from openvinyl import pipeline
+
+    sha1 = "a" * 64
+    sha2 = "b" * 64
+    parsed = pipeline._parse_checksums(f"{sha1} *mbdump.tar.bz2\n{sha2} discogs_20261201_releases.xml.gz\nignored line\n")
+    assert parsed == {"mbdump.tar.bz2": sha1, "discogs_20261201_releases.xml.gz": sha2}
+
+    out_file = tmp_path / "github_output.txt"
+    pipeline.write_github_outputs({"any_changed": True, "mb_latest_export": "20261210-162346"}, out_file)
+    text = out_file.read_text()
+    assert "any_changed=true\n" in text
+    assert "mb_latest_export=20261210-162346\n" in text

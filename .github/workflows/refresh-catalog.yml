@@ -1,0 +1,192 @@
+name: Catalog Refresh DAG (Reusable)
+
+# Public, secret-free reusable 5-node catalog refresh workflow.
+# Call this from a private ops repository that registers your build host runner
+# and holds your TARGET_DATABASE_URL secret (never attach a self-hosted runner
+# directly to a public repository).
+
+on:
+  workflow_call:
+    inputs:
+      runner_label:
+        description: Runner label for the build host holding local Postgres & dump storage
+        type: string
+        default: self-hosted
+      workdir:
+        description: Absolute path to a local open-vinyl checkout on the build host (or empty to check out into runner workspace)
+        type: string
+        default: ""
+      git_ref:
+        description: Branch or tag of open-vinyl to sync when using workdir
+        type: string
+        default: main
+      force_discogs:
+        description: Force Discogs download & ingest even if already loaded
+        type: boolean
+        default: false
+      force_musicbrainz:
+        description: Force MusicBrainz + CAA + ISRC download & ingest even if already loaded
+        type: boolean
+        default: false
+      force_wikidata:
+        description: Force Wikidata QLever refresh even if recent
+        type: boolean
+        default: false
+      force_build:
+        description: Force catalog rebuild + derive even if no upstream dumps changed
+        type: boolean
+        default: false
+      publish:
+        description: Publish to TARGET_DATABASE_URL after quality gates pass
+        type: boolean
+        default: true
+      health_url:
+        description: Optional public API /v1/health URL to smoke-test after publish
+        type: string
+        default: ""
+    secrets:
+      TARGET_DATABASE_URL:
+        description: Direct (unpooled) Postgres URL for the hosted serving database
+        required: false
+
+jobs:
+  check-upstream:
+    name: 1. Check upstream dumps
+    runs-on: ${{ inputs.runner_label }}
+    outputs:
+      any_changed: ${{ steps.check.outputs.any_changed }}
+      discogs_changed: ${{ steps.check.outputs.discogs_changed }}
+      discogs_latest: ${{ steps.check.outputs.discogs_latest }}
+      mb_changed: ${{ steps.check.outputs.mb_changed }}
+      mb_latest_export: ${{ steps.check.outputs.mb_latest_export }}
+      wikidata_changed: ${{ steps.check.outputs.wikidata_changed }}
+      should_build: ${{ steps.plan.outputs.should_build }}
+    steps:
+      - name: Checkout (when no local workdir specified)
+        if: inputs.workdir == ''
+        uses: actions/checkout@v4
+        with:
+          repository: pooowell/open-vinyl
+          ref: ${{ inputs.git_ref }}
+
+      - name: Sync repo & apply migrations
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.workdir }}" ]; then
+            cd "${{ inputs.workdir }}"
+            git fetch origin "${{ inputs.git_ref }}"
+            git checkout "${{ inputs.git_ref }}"
+            git pull --ff-only origin "${{ inputs.git_ref }}"
+          fi
+          uv sync --frozen --no-dev
+          uv run openvinyl migrate
+
+      - name: Check upstream Discogs, MusicBrainz & Wikidata freshness
+        id: check
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          uv run openvinyl check-upstream --github-output "$GITHUB_OUTPUT" --json
+
+      - name: Compute DAG execution plan
+        id: plan
+        shell: bash
+        run: |
+          SHOULD="false"
+          if [ "${{ steps.check.outputs.any_changed }}" = "true" ] || \
+             [ "${{ inputs.force_discogs }}" = "true" ] || \
+             [ "${{ inputs.force_musicbrainz }}" = "true" ] || \
+             [ "${{ inputs.force_wikidata }}" = "true" ] || \
+             [ "${{ inputs.force_build }}" = "true" ]; then
+            SHOULD="true"
+          fi
+          echo "should_build=$SHOULD" >> "$GITHUB_OUTPUT"
+
+  refresh-discogs:
+    name: 2a. Fetch & ingest Discogs
+    needs: [check-upstream]
+    if: needs.check-upstream.outputs.discogs_changed == 'true' || inputs.force_discogs
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      - name: Fetch, verify SHA256 & ingest monthly Discogs dump
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          DUMP="${{ needs.check-upstream.outputs.discogs_latest }}"
+          uv run openvinyl fetch discogs --dump "$DUMP"
+          uv run openvinyl ingest all --dump "$DUMP"
+
+  refresh-musicbrainz:
+    name: 2b. Fetch & ingest MusicBrainz + CAA + ISRC
+    needs: [check-upstream]
+    if: needs.check-upstream.outputs.mb_changed == 'true' || inputs.force_musicbrainz
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      - name: Fetch, verify SHA256 & ingest MusicBrainz core, tracks/isrc & cover-art
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          EXPORT="${{ needs.check-upstream.outputs.mb_latest_export }}"
+          uv run openvinyl fetch musicbrainz --export "$EXPORT"
+          uv run openvinyl ingest-mb all --export "$EXPORT"
+
+  refresh-wikidata:
+    name: 2c. Refresh Wikidata (QLever)
+    needs: [check-upstream]
+    if: needs.check-upstream.outputs.wikidata_changed == 'true' || inputs.force_wikidata
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      - name: Pull Wikidata claims & crosswalks
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          uv run openvinyl ingest-wikidata
+
+  build-catalog:
+    name: 3. Build catalog & derived fields
+    needs: [check-upstream, refresh-discogs, refresh-musicbrainz, refresh-wikidata]
+    if: >-
+      !failure() && !cancelled() &&
+      needs.check-upstream.outputs.should_build == 'true'
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      - name: Rebuild catalog.album, catalog.pressing, catalog.album_isrc & derived rules
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          uv run openvinyl build-catalog
+
+  quality-gates:
+    name: 4. Run pre-publish quality gates
+    needs: [build-catalog]
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      - name: Validate row counts, covers, ISRCs & derived holdout precision
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          uv run openvinyl quality-gate
+
+  publish:
+    name: 5. Publish to serving DB & smoke test
+    needs: [quality-gates]
+    if: inputs.publish
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      - name: Stream catalog subset to TARGET_DATABASE_URL
+        env:
+          TARGET_DATABASE_URL: ${{ secrets.TARGET_DATABASE_URL }}
+        shell: bash
+        run: |
+          [ -n "${{ inputs.workdir }}" ] && cd "${{ inputs.workdir }}"
+          if [ -z "$TARGET_DATABASE_URL" ]; then
+            echo "TARGET_DATABASE_URL secret is not set; skipping publish" >&2
+            exit 1
+          fi
+          uv run openvinyl publish
+
+      - name: Smoke-test live API health endpoint
+        if: inputs.health_url != ''
+        shell: bash
+        run: |
+          curl -fsSL "${{ inputs.health_url }}" | python3 -m json.tool
