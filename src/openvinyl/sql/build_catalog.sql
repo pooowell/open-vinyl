@@ -90,11 +90,23 @@ select a.release_id, a.album_id, a.link, a.confidence, a.reason,
   from assign a join discogs.release r on r.id = a.release_id;
 analyze catalog.pressing;
 
--- albums: master-based
+-- albums: master-based. Only keep Discogs's main_release_id if it is actually a vinyl pressing
+-- in catalog.pressing; otherwise pick the best vinyl pressing for this album so /v1/albums/{id}
+-- never points main_release at a non-vinyl 404.
 insert into catalog.album (id, kind, discogs_master_id, title, artist, artist_ids, year, genres, styles,
                            main_release_id, vinyl_versions, search_text)
 select 'm' || m.id, 'discogs_master', m.id, m.title, ma.artist, coalesce(ma.ids, '{}'), m.year, m.genres, m.styles,
-       m.main_release_id, p.n, lower(coalesce(ma.artist, '') || ' ' || m.title)
+       coalesce(
+           (select pr.release_id from catalog.pressing pr where pr.release_id = m.main_release_id),
+           (select pr.release_id from catalog.pressing pr
+             where pr.album_id = 'm' || m.id
+             order by exists (select 1 from discogs.release_track rt where rt.release_id = pr.release_id) desc,
+                      (pr.mb_release is not null) desc,
+                      pr.year nulls last,
+                      pr.release_id
+             limit 1)
+       ),
+       p.n, lower(regexp_replace(coalesce(ma.artist, ''), '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g') || ' ' || m.title)
   from discogs.master m
   join (select album_id, count(*) n from catalog.pressing where album_id like 'm%' group by 1) p on p.album_id = 'm' || m.id
   left join lateral (
@@ -109,7 +121,8 @@ insert into catalog.album (id, kind, title, artist, artist_ids, year, genres, st
 select g.album_id, case when g.album_id like 'g%' then 'grouped' else 'single' end,
        p.title, p.artist,
        array(select ra.artist_id from discogs.release_artist ra where ra.release_id = g.first_id and ra.artist_id is not null order by ra.position),
-       g.year, r.genres, r.styles, g.first_id, g.n, lower(coalesce(p.artist, '') || ' ' || p.title)
+       g.year, r.genres, r.styles, g.first_id, g.n,
+       lower(regexp_replace(coalesce(p.artist, ''), '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g') || ' ' || p.title)
   from (select album_id, min(release_id) as first_id, min(year) as year, count(*) as n
           from catalog.pressing where album_id not like 'm%' group by 1) g
   join catalog.pressing p on p.release_id = g.first_id
@@ -141,6 +154,63 @@ update catalog.album a set mb_release_group = s.gid, mb_release_group_source = '
          order by p.album_id, count(*) desc) s
  where a.id = s.album_id and a.mb_release_group is null;
 
+-- Rule 4: barcode cross-match between Discogs vinyl pressings and MusicBrainz releases
+create temp table mb_bc on commit drop as
+select ltrim(barcode_normalized, '0') as bkey, release_group, count(*) as n
+  from musicbrainz.release
+ where barcode_normalized is not null and length(ltrim(barcode_normalized, '0')) >= 8
+ group by 1, 2;
+create index on mb_bc (bkey);
+analyze mb_bc;
+
+update catalog.album a set mb_release_group = b.gid, mb_release_group_source = 'barcode'
+  from (select distinct on (p.album_id) p.album_id, rg.gid
+          from catalog.pressing p
+          join catalog.album al on al.id = p.album_id and al.mb_release_group is null
+          join discogs.release_identifier ri
+            on ri.release_id = p.release_id and ri.type = 'Barcode'
+           and ri.value_normalized is not null and length(ltrim(ri.value_normalized, '0')) >= 8
+          join mb_bc m on m.bkey = ltrim(ri.value_normalized, '0')
+          join musicbrainz.release_group rg on rg.id = m.release_group
+         group by p.album_id, rg.gid, rg.type, rg.id
+         order by p.album_id, sum(m.n) desc, (rg.type = 1) desc, rg.id) b
+ where a.id = b.album_id and a.mb_release_group is null;
+
+-- Rule 5: exact normalized (artist, title) match to MusicBrainz release_group for remaining unlinked albums
+create temp table mb_rg_front on commit drop as
+select distinct mr.release_group as rg_id
+  from musicbrainz.release mr
+  join cover_art_archive.cover_art ca on ca.release = mr.id
+  join cover_art_archive.cover_art_type t on t.id = ca.id and t.type_id = 1;
+create index on mb_rg_front (rg_id);
+
+create temp table mb_rg_key on commit drop as
+select distinct on (akey, tkey)
+       discogs.norm_code(ac.name) as akey,
+       discogs.norm_code(rg.name) as tkey,
+       rg.gid
+  from musicbrainz.release_group rg
+  join musicbrainz.artist_credit ac on ac.id = rg.artist_credit
+  left join mb_rg_front f on f.rg_id = rg.id
+ where ac.name is not null and rg.name is not null
+   and lower(ac.name) not in ('various artists', 'unknown', '[unknown]')
+   and length(discogs.norm_code(ac.name)) >= 2
+   and length(discogs.norm_code(rg.name)) >= 2
+ order by akey, tkey, (rg.type = 1) desc, (f.rg_id is not null) desc, rg.id;
+create index on mb_rg_key (akey, tkey);
+analyze mb_rg_key;
+
+update catalog.album a set mb_release_group = k.gid, mb_release_group_source = 'artist_title'
+  from (select al.id, mk.gid
+          from catalog.album al
+          join mb_rg_key mk
+            on mk.akey = discogs.norm_code(regexp_replace(al.artist, '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g'))
+           and mk.tkey = discogs.norm_code(al.title)
+         where al.mb_release_group is null
+           and al.artist is not null
+           and lower(al.artist) not in ('various', 'unknown artist')) k
+ where a.id = k.id and a.mb_release_group is null;
+
 -- Wikidata item, genres and Wikipedia link for master albums
 update catalog.album a set wikidata_qid = w.qid, enwiki_url = w.enwiki_url, wikidata_genres = w.genres
   from (select distinct on (c.value) c.value::bigint as master_id, i.qid, i.enwiki_url,
@@ -165,5 +235,32 @@ update catalog.album a set cover_mb_release = c.gid, cover_image_id = c.image_id
                   (select count(*) from cover_art_archive.cover_art c2 where c2.release = mr.id) desc,
                   ca.ordering) c
  where a.id = c.album_id;
+
+-- Cover fallback: verified Front image from any release in the album's MusicBrainz release_group
+-- (preferring cover_art_archive.release_group_cover_art canonical release, then official status).
+create temp table rg_best_cover on commit drop as
+select distinct on (rg.gid)
+       rg.gid as rg_gid,
+       mr.gid as release_gid,
+       ca.id as image_id
+  from musicbrainz.release_group rg
+  join musicbrainz.release mr on mr.release_group = rg.id
+  join cover_art_archive.cover_art ca on ca.release = mr.id
+  join cover_art_archive.cover_art_type t on t.id = ca.id and t.type_id = 1
+  left join cover_art_archive.release_group_cover_art rgca
+    on rgca.release_group = rg.id and rgca.release = mr.id
+ order by rg.gid,
+          (rgca.release is not null) desc,
+          (mr.status = 1) desc,
+          (ca.thumb_500_filesize is not null) desc,
+          ca.ordering,
+          ca.id;
+create index on rg_best_cover (rg_gid);
+analyze rg_best_cover;
+
+update catalog.album a set cover_mb_release = c.release_gid, cover_image_id = c.image_id
+  from rg_best_cover c
+ where a.mb_release_group = c.rg_gid
+   and a.cover_image_id is null;
 
 analyze catalog.album;

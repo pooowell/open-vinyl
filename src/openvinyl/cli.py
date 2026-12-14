@@ -118,8 +118,8 @@ def cmd_publish(args: argparse.Namespace) -> int:
 
     url = os.environ.get("TARGET_DATABASE_URL")
     if not url:
-        print("Set TARGET_DATABASE_URL to the hosted database (e.g. via `railway run`); it isn't taken as an argument "
-              "so the password stays out of shell history.")
+        print("Set TARGET_DATABASE_URL to the hosted database (e.g. Neon's DATABASE_URL_UNPOOLED); it isn't taken as "
+              "an argument so the password stays out of shell history.")
         return 2
     publish.publish(url, args.only, log=lambda m: print(m, flush=True), resume=args.resume)
     return 0

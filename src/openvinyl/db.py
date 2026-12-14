@@ -4,13 +4,18 @@ Migrations are plain numbered SQL files in db/migrations. Each one runs once,
 inside its own transaction, and is recorded in ops.schema_migrations.
 """
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
+from typing import Any, Iterator
 
 import psycopg
+from psycopg_pool import ConnectionPool
 
 DEFAULT_URL = "postgresql://localhost/openvinyl"
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "db" / "migrations"
+
+_pool: ConnectionPool | None = None
 
 
 def database_url() -> str:
@@ -26,8 +31,80 @@ def database_url() -> str:
     return DEFAULT_URL
 
 
+def direct_database_url() -> str:
+    """Direct (unpooled) URL for DDL migrations and bulk publish when using PgBouncer/Neon."""
+    if url := os.environ.get("DATABASE_URL_UNPOOLED"):
+        return url
+    return database_url()
+
+
+def _is_pooled_url(url: str) -> bool:
+    if os.environ.get("OPENVINYL_DISABLE_PREPARE", "").lower() in ("1", "true", "yes"):
+        return True
+    return "-pooler." in url or "pooler." in url
+
+
+def _connect_kwargs(url: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    kwargs: dict[str, Any] = dict(extra or {})
+    # PgBouncer in transaction pooling mode (e.g. Neon pooled endpoints) requires disabling
+    # psycopg3's client-side prepared statements to avoid InvalidSqlStatementName errors.
+    if _is_pooled_url(url):
+        kwargs.setdefault("prepare_threshold", None)
+    return kwargs
+
+
 def connect() -> psycopg.Connection:
-    return psycopg.connect(database_url())
+    url = database_url()
+    return psycopg.connect(url, **_connect_kwargs(url))
+
+
+def open_pool(min_size: int | None = None, max_size: int | None = None) -> ConnectionPool:
+    """Initialize the shared connection pool for the HTTP API."""
+    global _pool
+    if _pool is not None and not _pool.closed:
+        return _pool
+    on_vercel = bool(os.environ.get("VERCEL"))
+    default_min = "0" if on_vercel else "2"
+    default_max = "5" if on_vercel else "20"
+    lo = int(os.environ.get("OPENVINYL_POOL_MIN", default_min)) if min_size is None else min_size
+    hi = int(os.environ.get("OPENVINYL_POOL_MAX", default_max)) if max_size is None else max_size
+    url = database_url()
+    pool_kwargs: dict[str, Any] = {"min_size": lo, "max_size": hi, "open": True}
+    if on_vercel:
+        # Release idle connections promptly so serverless Postgres (Neon) can scale to zero.
+        pool_kwargs["max_idle"] = 60.0
+    conn_kwargs = _connect_kwargs(url)
+    if conn_kwargs:
+        pool_kwargs["kwargs"] = conn_kwargs
+    _pool = ConnectionPool(url, **pool_kwargs)
+    return _pool
+
+
+def close_pool() -> None:
+    """Close the shared connection pool cleanly on process shutdown."""
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
+
+
+@contextmanager
+def connection(row_factory: Any = None) -> Iterator[psycopg.Connection]:
+    """Borrow a pooled connection when the API pool is open, else open a direct connection."""
+    if _pool is not None and not _pool.closed:
+        with _pool.connection() as conn:
+            prev = conn.row_factory
+            if row_factory is not None:
+                conn.row_factory = row_factory
+            try:
+                yield conn
+            finally:
+                conn.row_factory = prev
+        return
+    url = database_url()
+    extra = {"row_factory": row_factory} if row_factory is not None else None
+    with psycopg.connect(url, **_connect_kwargs(url, extra)) as conn:
+        yield conn
 
 
 def applied_versions(conn: psycopg.Connection) -> set[str]:

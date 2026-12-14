@@ -1,0 +1,417 @@
+"""Unit tests for P0 API validation, run-size parsing, rate-limiter bounds, and publish helpers."""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+
+from fastapi.testclient import TestClient
+
+from openvinyl import api, keys, mcp_server, publish
+from openvinyl.keys import Caller, RateLimiter
+
+
+def test_parse_run_size_avoids_years_and_weights():
+    # False positives that previously matched as copy counts:
+    assert api._parse_run_size("1st pressing 1978, Gatefold sleeve") is None
+    assert api._parse_run_size("Pressed in 1982 on 180g heavyweight vinyl") is None
+    assert api._parse_run_size("Limited 180g pressing, 33 rpm") is None
+    assert api._parse_run_size("Edition of 1979") is None
+
+    # True positives that should match:
+    r1 = api._parse_run_size("Limited edition of 500 on blue vinyl")
+    assert r1 is not None and r1["copies"] == 500
+
+    r2 = api._parse_run_size("Hand-numbered 1,000 copies")
+    assert r2 is not None and r2["copies"] == 1000
+
+    r3 = api._parse_run_size("300 pressed for Record Store Day")
+    assert r3 is not None and r3["copies"] == 300
+
+    r4 = api._parse_run_size("Limited to 2000 copies worldwide")
+    assert r4 is not None and r4["copies"] == 2000
+
+
+def test_query_param_bounds_and_validation():
+    client = TestClient(api.app, raise_server_exceptions=False)
+
+    # Whitespace-only q must fail with 422 instead of scanning Postgres
+    assert client.get("/v1/albums?q=%20%20%20").status_code == 422
+
+    # Non-positive limit / negative offset must fail with 422 (never 500)
+    assert client.get("/v1/albums?q=radiohead&limit=0").status_code == 422
+    assert client.get("/v1/albums?q=radiohead&limit=-5").status_code == 422
+    assert client.get("/v1/albums/m10362/pressings?offset=-1").status_code == 422
+    assert client.get("/v1/albums/m10362/pressings?limit=0").status_code == 422
+    assert client.get("/v1/search?catno=ABC123&limit=0").status_code == 422
+
+    # Short runout alone must return 422 with explanation
+    r = client.get("/v1/search?runout=SST")
+    assert r.status_code == 422
+    assert "4" in r.json()["detail"]
+
+
+def test_review_queue_requires_admin_token(monkeypatch):
+    client = TestClient(api.app, raise_server_exceptions=False)
+    monkeypatch.delenv("OPENVINYL_ADMIN_TOKEN", raising=False)
+    assert client.get("/v1/contributions").status_code == 403
+
+    monkeypatch.setenv("OPENVINYL_ADMIN_TOKEN", "secret-review-token")
+    assert client.get("/v1/contributions").status_code == 403
+    assert client.get("/v1/contributions", headers={"X-Admin-Token": "wrong"}).status_code == 403
+
+
+def test_contribution_evidence_size_limit():
+    client = TestClient(api.app, raise_server_exceptions=False)
+    big = {"notes": "x" * (api.MAX_EVIDENCE_BYTES + 100)}
+    r = client.post(
+        "/v1/contributions",
+        json={
+            "target_kind": "pressing",
+            "release_id": 123,
+            "field": "notes",
+            "value": "test",
+            "submitter": "test-user",
+            "evidence": big,
+        },
+    )
+    assert r.status_code == 422
+    assert "KB" in r.json()["detail"]
+
+
+def test_cors_allows_post_for_browser_clients():
+    client = TestClient(api.app)
+    r = client.options(
+        "/v1/contributions",
+        headers={
+            "Origin": "https://example.com",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type, Authorization",
+        },
+    )
+    assert r.status_code == 200
+    assert "POST" in r.headers.get("access-control-allow-methods", "")
+
+
+def test_rate_limiter_prunes_stale_buckets_and_invalid_keys(monkeypatch):
+    monkeypatch.setattr(keys, "MAX_BUCKETS", 10)
+    monkeypatch.setattr(keys, "MAX_INVALID_KEY_CACHE", 5)
+    lim = RateLimiter(require_keys=False)
+    lim._ensure_flusher = lambda: None
+    t = [1000.0]
+    monkeypatch.setattr(keys.time, "monotonic", lambda: t[0])
+
+    # Flood 25 distinct IPs; buckets must stay bounded at MAX_BUCKETS
+    for i in range(25):
+        t[0] += 1.0
+        assert lim.check(None, f"198.51.100.{i}").allowed
+    assert len(lim._buckets) <= 10
+
+    # Flood invalid key cache entries; negative cache stays bounded
+    lim._last_prune = 0.0
+    for i in range(15):
+        lim._keys[f"bad-{i}"] = (t[0] + i, None)
+    lim._prune_keys_locked(t[0] + 15)
+    assert sum(1 for _, c in lim._keys.values() if c is None) <= 5
+
+
+def test_rate_limiter_does_not_hold_lock_during_today_count(monkeypatch):
+    """Ensure slow DB seeding in _today_count does not stall other callers."""
+    lim = RateLimiter(require_keys=True)
+    caller1 = Caller("key", "k1", 1, "free", per_minute=60, per_day=100)
+    caller2 = Caller("key", "k2", 2, "free", per_minute=60, per_day=100)
+    monkeypatch.setattr(lim, "_lookup", lambda k: caller1 if k == "ov_live_one" else caller2)
+    monkeypatch.setattr(lim, "_ensure_flusher", lambda: None)
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def slow_today_count(caller: Caller, day: str) -> int:
+        if caller.key_id == 1:
+            entered.set()
+            release.wait(timeout=2.0)
+        return 0
+
+    monkeypatch.setattr(lim, "_today_count", slow_today_count)
+
+    res1 = []
+    t1 = threading.Thread(target=lambda: res1.append(lim.check("ov_live_one", "1.1.1.1")))
+    t1.start()
+    assert entered.wait(timeout=1.0)
+
+    # While caller1 is blocked in _today_count, caller2 must still complete immediately
+    t0 = time.monotonic()
+    d2 = lim.check("ov_live_two", "2.2.2.2")
+    elapsed = time.monotonic() - t0
+    release.set()
+    t1.join(timeout=2.0)
+
+    assert d2.allowed and elapsed < 0.5
+    assert res1 and res1[0].allowed
+
+
+def test_publish_create_index_if_not_exists():
+    ddl = "CREATE INDEX album_search_trgm ON catalog.album USING gin (search_text gin_trgm_ops)"
+    out = publish._create_index_if_not_exists(ddl)
+    assert out.startswith("CREATE INDEX IF NOT EXISTS album_search_trgm")
+    assert publish._create_index_if_not_exists(out) == out
+
+
+def test_mcp_allowed_hosts_configurable(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "qa-api.openvinyl.dev, localhost:*")
+    assert mcp_server._env_list("MCP_ALLOWED_HOSTS", ["default"]) == ["qa-api.openvinyl.dev", "localhost:*"]
+    monkeypatch.delenv("MCP_ALLOWED_HOSTS", raising=False)
+    assert mcp_server._env_list("MCP_ALLOWED_HOSTS", ["default"]) == ["default"]
+
+
+def test_client_ip_prefers_vercel_forwarded_for():
+    class _FakeReq:
+        def __init__(self, headers):
+            self.headers = headers
+            self.client = None
+
+    req = _FakeReq({
+        "x-vercel-forwarded-for": "203.0.113.42",
+        "x-real-ip": "198.51.100.1",
+        "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+    })
+    assert api.client_ip(req) == "203.0.113.42"
+
+    req_fallback = _FakeReq({"x-real-ip": "198.51.100.1", "x-forwarded-for": "1.2.3.4"})
+    assert api.client_ip(req_fallback) == "198.51.100.1"
+
+
+def test_db_connect_kwargs_disables_prepare_for_neon_pooler(monkeypatch):
+    from openvinyl import db as ov_db
+
+    monkeypatch.delenv("OPENVINYL_DISABLE_PREPARE", raising=False)
+    assert ov_db._connect_kwargs("postgresql://user:pw@ep-cool-123-pooler.us-east-1.aws.neon.tech/neondb") == {
+        "prepare_threshold": None
+    }
+    assert ov_db._connect_kwargs("postgresql://user:pw@ep-cool-123.us-east-1.aws.neon.tech/neondb") == {}
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://pooled")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://direct")
+    assert ov_db.direct_database_url() == "postgresql://direct"
+
+
+def test_upstash_rate_limiter_enforces_limits_and_falls_back(monkeypatch):
+    class _FakeUpstash:
+        def __init__(self, responses):
+            self._responses = list(responses)
+
+        def increment(self, caller_id: str, minute_bucket: int, day: str) -> tuple[int, int]:
+            nxt = self._responses.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return nxt
+
+    fake = _FakeUpstash([(1, 1), (31, 31), (5, 5001), RuntimeError("network timeout")])
+    lim = RateLimiter(require_keys=False, upstash=fake)
+    lim._ensure_flusher = lambda: None
+
+    ok = lim.check(None, "203.0.113.9")
+    assert ok.allowed and ok.headers["X-RateLimit-Remaining"] == "29"
+    assert ok.headers["X-RateLimit-Daily-Remaining"] == "4999"
+
+    per_min = lim.check(None, "203.0.113.9")
+    assert not per_min.allowed and per_min.status == 429 and "per minute" in (per_min.error or "")
+
+    per_day = lim.check(None, "203.0.113.9")
+    assert not per_day.allowed and per_day.status == 429 and "Daily limit" in (per_day.error or "")
+
+    # On Upstash network failure, falls back cleanly to in-memory limiter (fail-open)
+    fallback = lim.check(None, "203.0.113.9")
+    assert fallback.allowed
+
+
+def test_cache_control_headers_for_catalog_health_and_private_routes():
+    class _FakeResp:
+        def __init__(self, status_code=200):
+            self.status_code = status_code
+            self.headers = {}
+
+    class _FakeReq:
+        def __init__(self, path, method="GET"):
+            self.method = method
+            self.url = type("U", (), {"path": path})()
+
+    r_anon = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/albums"), r_anon, authenticated=False)
+    assert "public" in r_anon.headers["Cache-Control"] and "s-maxage=3600" in r_anon.headers["Cache-Control"]
+
+    r_auth = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/albums/m10362"), r_auth, authenticated=True)
+    assert r_auth.headers["Cache-Control"] == "private, max-age=60"
+
+    r_health = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/health"), r_health, authenticated=False)
+    assert "s-maxage=60" in r_health.headers["Cache-Control"]
+
+    r_me = _FakeResp(200)
+    api._apply_cache_headers(_FakeReq("/v1/me"), r_me, authenticated=True)
+    assert r_me.headers["Cache-Control"] == "private, no-store"
+
+
+def test_vercel_entrypoint_and_kv_rest_env_vars(monkeypatch):
+    import app as vercel_entry
+
+    assert vercel_entry.app is api.app
+
+    monkeypatch.delenv("UPSTASH_REDIS_REST_URL", raising=False)
+    monkeypatch.delenv("UPSTASH_REDIS_REST_TOKEN", raising=False)
+    monkeypatch.setenv("KV_REST_API_URL", "https://example.upstash.io")
+    monkeypatch.setenv("KV_REST_API_TOKEN", "test-token")
+    lim = RateLimiter(require_keys=False)
+    client = lim._get_upstash()
+    assert client is not None and client.url == "https://example.upstash.io" and client.token == "test-token"
+
+
+def test_clean_artist_and_caa_release_group_cover_fallback():
+    assert api._clean_artist("Sombr (2)") == "Sombr"
+    assert api._clean_artist("Phoenix (14)") == "Phoenix"
+    assert api._clean_artist("Sombr (2), Phoenix (14)") == "Sombr, Phoenix"
+    assert api._clean_artist("Studio (2) & Friends") == "Studio & Friends"
+    assert api._clean_artist("Band (1977)") == "Band (1977)"
+    assert api._clean_artist("Blink-182") == "Blink-182"
+    assert api._clean_artist("21 Savage") == "21 Savage"
+    assert api._clean_artist(None) is None
+
+    card = api._album_card({
+        "id": "m861083",
+        "artist": "Tame Impala (2)",
+        "title": "Currents",
+        "year": 2015,
+        "vinyl_versions": 120,
+        "cover_mb_release": None,
+        "cover_image_id": None,
+        "mb_release_group": "08aa7a6c-3e43-4459-87b2-e47faf3a088a",
+        "genres": ["Electronic"],
+    })
+    assert card["artist"] == "Tame Impala"
+    assert card["cover"] == "https://coverartarchive.org/release-group/08aa7a6c-3e43-4459-87b2-e47faf3a088a/front-500"
+    assert card["cover_lg"] == "https://coverartarchive.org/release-group/08aa7a6c-3e43-4459-87b2-e47faf3a088a/front-1200"
+
+    direct_card = api._album_card({
+        "id": "m38722",
+        "artist": "Fleetwood Mac",
+        "title": "Rumours",
+        "year": 1977,
+        "vinyl_versions": 503,
+        "cover_mb_release": "11111111-2222-3333-4444-555555555555",
+        "cover_image_id": 987654321,
+        "mb_release_group": None,
+        "genres": ["Rock"],
+    })
+    assert direct_card["cover"] == "https://coverartarchive.org/release/11111111-2222-3333-4444-555555555555/987654321-500.jpg"
+    assert direct_card["cover_lg"] == "https://coverartarchive.org/release/11111111-2222-3333-4444-555555555555/987654321-1200.jpg"
+
+
+def test_wea_11_and_12_digit_barcode_fallback():
+    # Valid 12-digit UPC-A (075992368612) -> falls back to 11-digit checkless WEA body (7599236861 / 07599236861)
+    assert api._upc_a_check_digit("07599236861") == "2"
+    fb_from_12 = api.barcode_wea_fallback_variants("075992368612")
+    assert "07599236861" in fb_from_12
+    assert "7599236861" in fb_from_12
+
+    # Valid 13-digit EAN-13 wrapping UPC-A (0075992368612) -> same 11-digit fallback
+    fb_from_13 = api.barcode_wea_fallback_variants("0075992368612")
+    assert "07599236861" in fb_from_13
+
+    # 11-digit WEA input (07599236861) -> computes check digit '2' -> matches 12/13-digit forms
+    fb_from_11 = api.barcode_wea_fallback_variants("07599236861")
+    assert "075992368612" in fb_from_11
+    assert "0075992368612" in fb_from_11
+
+    # Invalid 12-digit check digit should NOT trigger fallback
+    assert api.barcode_wea_fallback_variants("075992368619") == []
+
+
+def test_batch_match_endpoint_validation_and_cache_headers():
+    client = TestClient(api.app, raise_server_exceptions=False)
+    # Missing q -> 422
+    assert client.get("/v1/albums/match").status_code == 422
+    # Too short text query -> 422
+    assert client.get("/v1/albums/match?q=a").status_code == 422
+    # Invalid barcode length -> 422
+    assert client.get("/v1/albums/match?q=barcode:12345").status_code == 422
+    # Over 25 queries -> 422
+    qs = "&".join(f"q=album+{i}" for i in range(26))
+    assert client.get(f"/v1/albums/match?{qs}").status_code == 422
+
+    # Cache header applies to /v1/albums/match just like /v1/albums
+    class _FakeResp:
+        def __init__(self):
+            self.status_code = 200
+            self.headers = {}
+
+    class _FakeReq:
+        method = "GET"
+        url = type("U", (), {"path": "/v1/albums/match"})()
+
+    resp = _FakeResp()
+    api._apply_cache_headers(_FakeReq(), resp, authenticated=False)
+    assert "public" in resp.headers["Cache-Control"] and "s-maxage=3600" in resp.headers["Cache-Control"]
+
+
+def test_db_operational_error_returns_503_with_retry_after(monkeypatch):
+    import psycopg
+
+    def _boom():
+        raise psycopg.OperationalError("connection timed out")
+
+    monkeypatch.setattr(api, "_conn", _boom)
+    client = TestClient(api.app, raise_server_exceptions=False)
+    r = client.get("/v1/health")
+    assert r.status_code == 503
+    assert r.headers.get("retry-after") == "2"
+    assert "temporarily unavailable" in r.json()["detail"].lower()
+
+
+def test_health_uses_exact_ingest_run_counts_without_full_table_scan(monkeypatch):
+    queries: list[str] = []
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+        def fetchone(self):
+            return self._rows[0] if self._rows else None
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            queries.append(sql)
+            if "ops.ingest_run" in sql:
+                return _FakeCur([{
+                    "source": "catalog",
+                    "entity": "album+pressing",
+                    "dump_date": "2026-12-14",
+                    "status": "succeeded",
+                    "finished_at": "2026-12-14T18:16:00Z",
+                    "records_seen": 8121525,
+                    "records_kept": 3938197,
+                }])
+            if "pg_class" in sql:
+                return _FakeCur([{"n": 0}])
+            if "cover.embedding" in sql:
+                return _FakeCur([{"n": 0}])
+            raise AssertionError(f"unexpected full scan query: {sql}")
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    client = TestClient(api.app)
+    r = client.get("/v1/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["albums"] == 3938197
+    assert body["pressings"] == 8121525
+    assert not any("from catalog.album" in q or "from catalog.pressing" in q for q in queries)

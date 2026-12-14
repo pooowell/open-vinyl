@@ -1,7 +1,10 @@
-# Vercel builds only the website (web/). Upload nothing else: data/ alone is ~80 GB.
-/*
-!/web
-/web/node_modules
-/web/.next
-/web/.env*
-/web/.vercel
+/data/
+/site/
+/tests/
+/docs/
+/scrollcraft/
+/.venv/
+__pycache__/
+*.pyc
+.env
+.env.*

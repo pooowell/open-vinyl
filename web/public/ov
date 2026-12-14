@@ -82,8 +82,9 @@ case "$cmd" in
   login)
     [ $# -ge 1 ] || die "usage: ov login <key>"
     case "$1" in ov_live_*) ;; *) die "that isn't an Open Vinyl key (they start with ov_live_)";; esac
+    OPEN_VINYL_KEY="$1" get /v1/me >/dev/null
     mkdir -p "$CONFIG_DIR"; umask 077; printf '%s' "$1" > "$KEY_FILE"; chmod 600 "$KEY_FILE"
-    OPEN_VINYL_KEY="$1" get /v1/me >/dev/null && echo "saved." ;;
+    echo "saved." ;;
   barcode)
     [ $# -ge 1 ] || die "usage: ov barcode <digits>"
     code=$(printf '%s' "$*" | sed 's/--raw//g; s/[^0-9]//g')
@@ -96,10 +97,11 @@ case "$cmd" in
     [ $# -ge 1 ] || die "usage: ov album <album-id>"
     get "/v1/albums/$1" ;;
   pressings)
-    [ $# -ge 1 ] || die "usage: ov pressings <album-id> [--country C] [--year Y] [--label L] [--format F]"
+    [ $# -ge 1 ] || die "usage: ov pressings <album-id> [--country C] [--year Y] [--label L] [--format F] [--plant P] [--catno N]"
     id="$1"; shift
     get "/v1/albums/$id/pressings" country "$(flag country "$@")" year "$(flag year "$@")" \
-      label "$(flag label "$@")" format "$(flag format "$@")" limit 25 ;;
+      label "$(flag label "$@")" format "$(flag format "$@")" plant "$(flag plant "$@")" \
+      catno "$(flag catno "$@")" limit 25 ;;
   code)
     get /v1/search catno "$(flag catno "$@")" runout "$(flag runout "$@")" barcode "$(flag barcode "$@")" \
       label "$(flag label "$@")" country "$(flag country "$@")" year "$(flag year "$@")" ;;

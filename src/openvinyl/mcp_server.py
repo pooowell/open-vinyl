@@ -62,6 +62,11 @@ def build(api: Any) -> MCPServer:
         """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
         return call(api.albums, q=query, barcode=None, limit=min(limit, 50))
 
+    @server.tool(title="Batch match albums")
+    def batch_match_albums(queries: list[str], per_query: int = 3) -> dict[str, Any]:
+        """Resolve up to 25 album queries ('Artist Title' or 'barcode:012345678901') in a single call."""
+        return call(api.match_albums, q=queries[:25], per_query=max(1, min(per_query, 5)))
+
     @server.tool(title="Get an album")
     def get_album(album_id: str) -> dict[str, Any]:
         """One album: title, artist, year, cover, genres, ids in other catalogs and links."""
@@ -69,13 +74,13 @@ def build(api: Any) -> MCPServer:
 
     @server.tool(title="List an album's pressings")
     def list_pressings(album_id: str, country: str | None = None, year: int | None = None,
-                       label: str | None = None, format: list[str] | None = None, catno: str | None = None,
-                       limit: int = 25) -> dict[str, Any]:
+                       label: str | None = None, format: list[str] | None = None, plant: str | None = None,
+                       catno: str | None = None, limit: int = 25, offset: int = 0) -> dict[str, Any]:
         """An album's vinyl pressings, filtered, with facet counts for country, year, label, format and plant.
 
         Use the facets to decide what to ask the user next. `format` values must all apply (e.g. ["LP", "Reissue"])."""
         return call(api.album_pressings, album_id=album_id, country=country, year=year, label=label,
-                    format=format or [], plant=None, catno=catno, limit=min(limit, 100), offset=0)
+                    format=format or [], plant=plant, catno=catno, limit=max(1, min(limit, 100)), offset=max(0, offset))
 
     @server.tool(title="Find pressings by code")
     def find_pressings_by_code(barcode: str | None = None, catno: str | None = None, runout: str | None = None,
@@ -102,16 +107,36 @@ def build(api: Any) -> MCPServer:
     return server
 
 
+def _env_list(name: str, default: list[str]) -> list[str]:
+    import os
+
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    return [v.strip() for v in raw.split(",") if v.strip()]
+
+
 def http_app(server: MCPServer):
     """Streamable HTTP app serving /mcp. Hosts are listed explicitly: the SDK's default only accepts localhost."""
+    import os
+
+    default_hosts = ["api.openvinyl.dev", "qa-api.openvinyl.dev", "127.0.0.1:*", "localhost:*"]
+    if vercel_url := os.environ.get("VERCEL_URL", "").strip():
+        default_hosts.append(vercel_url)
+    if vercel_branch_url := os.environ.get("VERCEL_BRANCH_URL", "").strip():
+        default_hosts.append(vercel_branch_url)
+    hosts = _env_list("MCP_ALLOWED_HOSTS", default_hosts)
+    origins = _env_list("MCP_ALLOWED_ORIGINS", [
+        "https://openvinyl.dev", "https://qa.openvinyl.dev", "https://docs.openvinyl.dev",
+        "http://127.0.0.1:*", "http://localhost:*",
+    ])
     return server.streamable_http_app(
         streamable_http_path="/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
-            allowed_hosts=["api.openvinyl.dev", "127.0.0.1:*", "localhost:*"],
-            allowed_origins=["https://openvinyl.dev", "https://docs.openvinyl.dev", "http://127.0.0.1:*",
-                             "http://localhost:*"],
+            allowed_hosts=hosts,
+            allowed_origins=origins,
         ),
     )

@@ -18,9 +18,11 @@ behind a load balancer needs a shared store (Redis) for the buckets, see docs/de
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import threading
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -29,6 +31,10 @@ from openvinyl import db
 KEY_PREFIX = "ov_live_"
 CACHE_SECONDS = 15            # a revoked key stops working within this many seconds
 FLUSH_SECONDS = 5             # how often usage is written to the database
+BUCKET_TTL_SECONDS = 3600     # evict idle IP/key buckets after 1 hour so memory stays bounded
+MAX_KEY_CACHE = 10_000        # cap cached valid key lookups
+MAX_INVALID_KEY_CACHE = 2_000 # cap cached invalid key hashes to prevent OOM from random keys
+MAX_BUCKETS = 50_000          # hard cap on in-memory rate-limit buckets
 ANON = {"per_minute": 30, "per_day": 5000}   # no key: limited per IP; the daily ceiling slows bulk copying
 
 
@@ -61,9 +67,40 @@ class _Bucket:
     updated: float
 
 
+class _UpstashLimiter:
+    """Shared fixed-window rate limit counters over Upstash Redis REST API (for serverless deployments)."""
+
+    def __init__(self, url: str, token: str, timeout: float = 1.5) -> None:
+        self.url = url.rstrip("/")
+        self.token = token
+        self.timeout = timeout
+
+    def increment(self, caller_id: str, minute_bucket: int, day: str) -> tuple[int, int]:
+        min_key = f"ov:rl:m:{caller_id}:{minute_bucket}"
+        day_key = f"ov:rl:d:{caller_id}:{day}"
+        payload = json.dumps([
+            ["INCR", min_key],
+            ["EXPIRE", min_key, 120, "NX"],
+            ["INCR", day_key],
+            ["EXPIRE", day_key, 172800, "NX"],
+        ]).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.url}/pipeline",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return int(data[0]["result"]), int(data[2]["result"])
+
+
 class RateLimiter:
-    def __init__(self, require_keys: bool | None = None) -> None:
-        self.require_keys = (os.environ.get("OPENVINYL_REQUIRE_KEYS", "") in ("1", "true", "yes")
+    def __init__(self, require_keys: bool | None = None, upstash: _UpstashLimiter | None = None) -> None:
+        self.require_keys = (os.environ.get("OPENVINYL_REQUIRE_KEYS", "").lower() in ("1", "true", "yes")
                              if require_keys is None else require_keys)
         self._lock = threading.Lock()
         self._keys: dict[str, tuple[float, Caller | None]] = {}    # key hash -> (fetched_at, caller)
@@ -71,16 +108,56 @@ class RateLimiter:
         self._day_counts: dict[tuple[str, str], int] = {}          # (caller id, day) -> requests today
         self._pending: dict[tuple[int, str], list[int]] = {}       # (key_id, day) -> [requests, limited]
         self._flusher: threading.Thread | None = None
+        self._last_prune: float = 0.0
+        self._upstash = upstash
+
+    def _get_upstash(self) -> _UpstashLimiter | None:
+        if self._upstash is not None:
+            return self._upstash
+        url = (os.environ.get("UPSTASH_REDIS_REST_URL") or os.environ.get("KV_REST_API_URL") or "").strip()
+        token = (os.environ.get("UPSTASH_REDIS_REST_TOKEN") or os.environ.get("KV_REST_API_TOKEN") or "").strip()
+        if url and token:
+            self._upstash = _UpstashLimiter(url, token)
+            return self._upstash
+        return None
 
     # ------------------------------------------------------------------ lookup
+
+    def _prune_keys_locked(self, now: float) -> None:
+        expired = [h for h, (ts, _) in self._keys.items() if now - ts >= CACHE_SECONDS]
+        for h in expired:
+            del self._keys[h]
+        # Bound negative (invalid key) entries separately so random key floods can't evict real keys or OOM.
+        negatives = [h for h, (_, caller) in self._keys.items() if caller is None]
+        if len(negatives) > MAX_INVALID_KEY_CACHE:
+            negatives.sort(key=lambda h: self._keys[h][0])
+            for h in negatives[: len(negatives) - MAX_INVALID_KEY_CACHE]:
+                del self._keys[h]
+        if len(self._keys) > MAX_KEY_CACHE:
+            oldest = sorted(self._keys, key=lambda h: self._keys[h][0])
+            for h in oldest[: len(self._keys) - MAX_KEY_CACHE]:
+                del self._keys[h]
+
+    def _prune_buckets_locked(self, now: float) -> None:
+        if now - self._last_prune < 60 and len(self._buckets) <= MAX_BUCKETS:
+            return
+        self._last_prune = now
+        stale = [k for k, b in self._buckets.items() if now - b.updated >= BUCKET_TTL_SECONDS]
+        for k in stale:
+            del self._buckets[k]
+        if len(self._buckets) > MAX_BUCKETS:
+            oldest = sorted(self._buckets, key=lambda k: self._buckets[k].updated)
+            for k in oldest[: len(self._buckets) - MAX_BUCKETS]:
+                del self._buckets[k]
 
     def _lookup(self, key: str) -> Caller | None:
         h = hash_key(key)
         now = time.monotonic()
-        cached = self._keys.get(h)
-        if cached and now - cached[0] < CACHE_SECONDS:
-            return cached[1]
-        with db.connect() as conn:
+        with self._lock:
+            cached = self._keys.get(h)
+            if cached and now - cached[0] < CACHE_SECONDS:
+                return cached[1]
+        with db.connection() as conn:
             row = conn.execute(
                 """select k.id, p.name, p.per_minute, p.per_day
                      from account.api_key k
@@ -89,21 +166,20 @@ class RateLimiter:
                     where k.key_hash = %s and k.revoked_at is null and d.disabled_at is null""",
                 (h,)).fetchone()
         caller = Caller("key", f"k{row[0]}", row[0], row[1], row[2], row[3]) if row else None
-        self._keys[h] = (now, caller)
+        with self._lock:
+            self._keys[h] = (now, caller)
+            if len(self._keys) > MAX_INVALID_KEY_CACHE:
+                self._prune_keys_locked(now)
         return caller
 
     def _today_count(self, caller: Caller, day: str) -> int:
-        """Requests already made today. Seeded from the database the first time a key is seen today."""
-        k = (caller.id, day)
-        if k not in self._day_counts:
-            n = 0
-            if caller.key_id is not None:
-                with db.connect() as conn:
-                    row = conn.execute("select requests from account.api_usage where key_id = %s and day = %s",
-                                       (caller.key_id, day)).fetchone()
-                n = row[0] if row else 0
-            self._day_counts[k] = n
-        return self._day_counts[k]
+        """Requests already made today. Queries the database on the first call for a key today."""
+        if caller.key_id is not None:
+            with db.connection() as conn:
+                row = conn.execute("select requests from account.api_usage where key_id = %s and day = %s",
+                                   (caller.key_id, day)).fetchone()
+            return row[0] if row else 0
+        return 0
 
     # ------------------------------------------------------------------ check
 
@@ -124,11 +200,24 @@ class RateLimiter:
         day = now_wall.date().isoformat()
         reset_day = int((datetime.combine(now_wall.date() + timedelta(days=1), datetime.min.time(),
                                           tzinfo=timezone.utc)).timestamp())
+
+        if (upstash := self._get_upstash()) is not None:
+            decision = self._check_upstash(upstash, caller, day, now_wall, reset_day)
+            if decision is not None:
+                return decision
+
+        day_key = (caller.id, day)
+        # Seed today's usage count from Postgres *outside* self._lock so DB I/O never stalls other requests.
+        with self._lock:
+            has_day_count = day_key in self._day_counts
+        seeded_count = 0 if has_day_count else self._today_count(caller, day)
+
         now = time.monotonic()
         with self._lock:
-            used_today = self._today_count(caller, day)
+            used_today = self._day_counts.setdefault(day_key, seeded_count)
             if caller.per_day is not None and used_today >= caller.per_day:
                 self._record(caller, day, limited=True)
+                self._ensure_flusher_locked()
                 return Decision(False, 429, f"Daily limit of {caller.per_day:,} requests reached. It resets at 00:00 UTC.",
                                 self._headers(caller.per_day, 0, reset_day, retry=reset_day - int(now_wall.timestamp())),
                                 caller)
@@ -137,23 +226,66 @@ class RateLimiter:
             rate = caller.per_minute / 60.0
             if b is None:
                 b = self._buckets[caller.id] = _Bucket(float(caller.per_minute), now)
+                self._prune_buckets_locked(now)
             b.tokens = min(caller.per_minute, b.tokens + (now - b.updated) * rate)
             b.updated = now
             if b.tokens < 1:
                 wait = max(1, int((1 - b.tokens) / rate + 0.999))
                 self._record(caller, day, limited=True)
+                self._ensure_flusher_locked()
                 return Decision(False, 429, f"Too many requests: the limit is {caller.per_minute} per minute. "
                                             f"Retry in {wait}s.",
                                 self._headers(caller.per_minute, 0, int(time.time()) + wait, retry=wait), caller)
             b.tokens -= 1
-            self._day_counts[(caller.id, day)] = used_today + 1
+            self._day_counts[day_key] = used_today + 1
             self._record(caller, day, limited=False)
             refill = int(time.time() + (caller.per_minute - b.tokens) / rate)
             headers = self._headers(caller.per_minute, int(b.tokens), refill)
             if caller.per_day is not None:
                 headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
                 headers["X-RateLimit-Daily-Remaining"] = str(caller.per_day - used_today - 1)
-        self._ensure_flusher()
+            self._ensure_flusher_locked()
+        return Decision(True, headers=headers, caller=caller)
+
+    def _check_upstash(self, upstash: _UpstashLimiter, caller: Caller, day: str,
+                       now_wall: datetime, reset_day: int) -> Decision | None:
+        ts = int(now_wall.timestamp())
+        minute_bucket = ts // 60
+        minute_reset = (minute_bucket + 1) * 60
+        try:
+            min_count, day_count = upstash.increment(caller.id, minute_bucket, day)
+        except Exception as e:
+            print(f"upstash rate-limit fallback: {e!r}", flush=True)
+            return None
+
+        if caller.per_day is not None and day_count > caller.per_day:
+            with self._lock:
+                self._record(caller, day, limited=True)
+                self._ensure_flusher_locked()
+            return Decision(
+                False, 429,
+                f"Daily limit of {caller.per_day:,} requests reached. It resets at 00:00 UTC.",
+                self._headers(caller.per_day, 0, reset_day, retry=reset_day - ts),
+                caller,
+            )
+        if min_count > caller.per_minute:
+            wait = max(1, minute_reset - ts)
+            with self._lock:
+                self._record(caller, day, limited=True)
+                self._ensure_flusher_locked()
+            return Decision(
+                False, 429,
+                f"Too many requests: the limit is {caller.per_minute} per minute. Retry in {wait}s.",
+                self._headers(caller.per_minute, 0, minute_reset, retry=wait),
+                caller,
+            )
+        with self._lock:
+            self._record(caller, day, limited=False)
+            self._ensure_flusher_locked()
+        headers = self._headers(caller.per_minute, max(0, caller.per_minute - min_count), minute_reset)
+        if caller.per_day is not None:
+            headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
+            headers["X-RateLimit-Daily-Remaining"] = str(max(0, caller.per_day - day_count))
         return Decision(True, headers=headers, caller=caller)
 
     @staticmethod
@@ -177,6 +309,9 @@ class RateLimiter:
             self._flusher = threading.Thread(target=self._flush_loop, name="usage-flush", daemon=True)
             self._flusher.start()
 
+    def _ensure_flusher_locked(self) -> None:
+        self._ensure_flusher()
+
     def _flush_loop(self) -> None:
         while True:
             time.sleep(FLUSH_SECONDS)
@@ -195,7 +330,7 @@ class RateLimiter:
         if not pending:
             return 0
         try:
-            with db.connect() as conn:
+            with db.connection() as conn:
                 for (key_id, day), (req, lim) in pending.items():
                     conn.execute(
                         """insert into account.api_usage (key_id, day, requests, limited) values (%s, %s, %s, %s)
@@ -228,12 +363,19 @@ def new_key() -> str:
 
 def create_key(email: str, name: str) -> str:
     """Create a key for a developer (created if new). Returns the full key, which isn't stored."""
-    key = new_key()
+    import psycopg
+
     with db.connect() as conn:
         dev_id = conn.execute(
             """insert into account.developer (email) values (lower(%s))
                on conflict (email) do update set email = excluded.email returning id""", (email,)).fetchone()[0]
-        conn.execute("insert into account.api_key (developer_id, name, prefix, key_hash) values (%s, %s, %s, %s)",
-                     (dev_id, name, key[:12], hash_key(key)))
-        conn.commit()
-    return key
+        for _ in range(5):
+            key = new_key()
+            try:
+                conn.execute("insert into account.api_key (developer_id, name, prefix, key_hash) values (%s, %s, %s, %s)",
+                             (dev_id, name, key[:16], hash_key(key)))
+                conn.commit()
+                return key
+            except psycopg.errors.UniqueViolation:
+                conn.rollback()
+        raise RuntimeError("failed to generate a unique API key prefix after 5 attempts")
