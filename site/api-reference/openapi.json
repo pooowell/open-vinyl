@@ -91,6 +91,72 @@
         }
       }
     },
+    "/v1/albums/match": {
+      "get": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Batch match albums",
+        "description": "Resolve up to 25 album queries in a single read-only request. Each `q` item can be artist + title text (e.g. `Tame Impala Currents`) or `barcode:<digits>` for exact UPC/EAN lookup. Designed for playlists and library sync without N+1 round-trips.",
+        "operationId": "match_albums_v1_albums_match_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 25,
+              "description": "Up to 25 queries ('Artist Title' or 'barcode:012345678901')",
+              "title": "Q"
+            },
+            "description": "Up to 25 queries ('Artist Title' or 'barcode:012345678901')"
+          },
+          {
+            "name": "per_query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5,
+              "minimum": 1,
+              "description": "Max candidate albums returned per query",
+              "default": 3,
+              "title": "Per Query"
+            },
+            "description": "Max candidate albums returned per query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Match Albums V1 Albums Match Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/albums/{album_id}": {
       "get": {
         "tags": [

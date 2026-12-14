@@ -4,6 +4,7 @@ The API serves data; narrowing a pressing down step by step is an application co
 
     POST /v1/identify                 cover photo -> album candidates
     GET  /v1/albums?q= | ?barcode=    text or barcode -> albums (barcode adds the matching pressings)
+    GET  /v1/albums/match             batch resolve up to 25 text or barcode queries in one request
     GET  /v1/albums/{id}              one album
     GET  /v1/albums/{id}/pressings    its pressings, filterable, with facet counts
     GET  /v1/pressings/{id}           one pressing (Discogs release id), all sources merged
@@ -187,17 +188,42 @@ def barcode_variants(raw: str) -> list[str]:
     return [("0" * pad) + digits for pad in range(0, max(1, 15 - len(digits)))]
 
 
+def _upc_a_check_digit(body11: str) -> str:
+    """Compute the standard GS1/UPC-A check digit for an 11-digit body."""
+    total = sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(body11)))
+    return str((10 - total % 10) % 10)
+
+
+def barcode_wea_fallback_variants(raw: str) -> list[str]:
+    """Fallback variants for 1980s WEA sleeves printed/cataloged as 11-digit UPCs without check digit.
+
+    - Valid 12-digit UPC-A (or 13-digit EAN-13 wrapping UPC-A with leading '0') -> also check its
+      11-digit checkless body (and leading-zero variants).
+    - 11-digit input (typed off an 80s sleeve without check digit) -> compute its UPC-A check digit
+      and check the 12/13-digit forms.
+    """
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) == 13 and digits.startswith("0") and _gtin_ok(digits):
+        upc12 = digits[1:]
+        return barcode_variants(upc12[:-1])
+    if len(digits) == 12 and _gtin_ok(digits):
+        return barcode_variants(digits[:-1])
+    if len(digits) == 11:
+        return barcode_variants(digits + _upc_a_check_digit(digits))
+    return []
+
+
 def norm_code(raw: str) -> str:
     # Must match discogs.norm_code in SQL, which keeps any Unicode letter or digit ([:alnum:]),
     # e.g. the "φ" in Decca runouts or Japanese text. ASCII-only here missed those etchings.
     return re.sub(r"[\W_]", "", raw).upper()
 
 
-_DISCOGS_DISAMBIG = re.compile(r"\s+\(\d+\)$")
+_DISCOGS_DISAMBIG = re.compile(r"\s+\(\d{1,3}\)(?=$|\s*[,&/+;])")
 
 
 def _clean_artist(name: str | None) -> str | None:
-    """Strip Discogs disambiguation numbers like 'Sombr (2)' -> 'Sombr'."""
+    """Strip Discogs disambiguation numbers like 'Sombr (2)' or 'Sombr (2), Phoenix (14)'."""
     if not name:
         return name
     return _DISCOGS_DISAMBIG.sub("", name).strip() or name
@@ -209,7 +235,7 @@ def _caa(gid: Any, image_id: Any, size: int | None = None) -> str | None:
     return f"https://coverartarchive.org/release/{gid}/{image_id}{'-' + str(size) if size else ''}.jpg"
 
 
-def _caa_rg(rg_gid: Any, size: int = 250) -> str | None:
+def _caa_rg(rg_gid: Any, size: int = 500) -> str | None:
     """Cover Art Archive release-group front cover fallback when no pressing-level image_id is indexed."""
     if not rg_gid:
         return None
@@ -224,11 +250,13 @@ ALBUM_COLS = """a.id, a.kind, a.title, a.artist, a.year, a.vinyl_versions, a.gen
 
 
 def _album_card(a: dict, **extra: Any) -> dict:
-    cover = _caa(a.get("cover_mb_release"), a.get("cover_image_id"), 250) or _caa_rg(a.get("mb_release_group"), 250)
+    cover = _caa(a.get("cover_mb_release"), a.get("cover_image_id"), 500) or _caa_rg(a.get("mb_release_group"), 500)
+    cover_lg = _caa(a.get("cover_mb_release"), a.get("cover_image_id"), 1200) or _caa_rg(a.get("mb_release_group"), 1200)
     return {
         "id": a["id"], "artist": _clean_artist(a["artist"]), "title": a["title"], "year": a["year"],
         "vinyl_versions": a["vinyl_versions"],
         "cover": cover,
+        "cover_lg": cover_lg,
         "genres": a["genres"], **extra,
         "url": f"/v1/albums/{a['id']}",
     }
@@ -270,25 +298,36 @@ def albums(q: str | None = Query(None, min_length=2, description="artist and/or 
     return {"query": q_clean, "count": len(rows), "albums": [_album_card(r, score=round(r["score"], 2)) for r in rows]}
 
 
+def _barcode_pressing_rows(conn: psycopg.Connection, variants: list[str]) -> list[dict]:
+    if not variants:
+        return []
+    return conn.execute(
+        """with hits as (
+               select release_id, 'discogs' as source from discogs.release_identifier
+                where type = 'Barcode' and value_normalized = any(%(v)s)
+               union
+               select p.release_id, 'musicbrainz' from musicbrainz.release r
+                 join catalog.pressing p on p.mb_release = r.gid
+                where r.barcode_normalized = any(%(v)s))
+           select p.*, array_agg(distinct h.source) as barcode_source
+             from hits h join catalog.pressing p using (release_id)
+            group by p.release_id
+            order by p.year nulls last, p.release_id
+            limit 500""", {"v": variants}).fetchall()
+
+
 def _albums_by_barcode(barcode: str) -> dict[str, Any]:
     """Barcode -> album(s), each with its matching pressings. 99.2% of barcodes land on one album."""
     if not 8 <= len(re.sub(r"\D", "", barcode)) <= 14:
         raise HTTPException(422, "a barcode has 8 to 14 digits (UPC-A has 12, EAN-13 has 13)")
     variants = barcode_variants(barcode)
+    barcode_fallback: str | None = None
     with _conn() as conn:
-        rows = conn.execute(
-            """with hits as (
-                   select release_id, 'discogs' as source from discogs.release_identifier
-                    where type = 'Barcode' and value_normalized = any(%(v)s)
-                   union
-                   select p.release_id, 'musicbrainz' from musicbrainz.release r
-                     join catalog.pressing p on p.mb_release = r.gid
-                    where r.barcode_normalized = any(%(v)s))
-               select p.*, array_agg(distinct h.source) as barcode_source
-                 from hits h join catalog.pressing p using (release_id)
-                group by p.release_id
-                order by p.year nulls last, p.release_id
-                limit 500""", {"v": variants}).fetchall()
+        rows = _barcode_pressing_rows(conn, variants)
+        if not rows and (fb := barcode_wea_fallback_variants(barcode)):
+            rows = _barcode_pressing_rows(conn, fb)
+            if rows:
+                barcode_fallback = "upc_check_digit"
         by_album: dict[str, list[dict]] = {}
         for r in rows:
             by_album.setdefault(r["album_id"], []).append(r)
@@ -309,7 +348,90 @@ def _albums_by_barcode(barcode: str) -> dict[str, Any]:
         match = "several_albums"
     else:
         match = "one_pressing" if albums_out[0]["pressings"]["matched"] == 1 else "one_album"
-    return {"query": {"barcode": barcode}, "match": match, "count": len(albums_out), "albums": albums_out}
+    out: dict[str, Any] = {"query": {"barcode": barcode}, "match": match, "count": len(albums_out), "albums": albums_out}
+    if barcode_fallback:
+        out["barcode_fallback"] = barcode_fallback
+    return out
+
+
+@app.get(
+    "/v1/albums/match",
+    tags=["Albums"],
+    summary="Batch match albums",
+    description=(
+        "Resolve up to 25 album queries in a single read-only request. Each `q` item can be artist + title text "
+        "(e.g. `Tame Impala Currents`) or `barcode:<digits>` for exact UPC/EAN lookup. Designed for playlists and "
+        "library sync without N+1 round-trips."
+    ),
+)
+def match_albums(
+    q: list[str] = Query(..., min_length=1, max_length=25, description="Up to 25 queries ('Artist Title' or 'barcode:012345678901')"),
+    per_query: int = Query(3, ge=1, le=5, description="Max candidate albums returned per query"),
+) -> dict[str, Any]:
+    """Batch-resolve up to 25 text or barcode queries over one database connection."""
+    cleaned: list[tuple[int, str, str, str]] = []  # (idx, raw, mode, value)
+    for idx, raw in enumerate(q):
+        s = raw.strip()
+        if s.lower().startswith("barcode:"):
+            bc = re.sub(r"\D", "", s[8:])
+            if not 8 <= len(bc) <= 14:
+                raise HTTPException(422, f"query[{idx}] barcode must have 8 to 14 digits")
+            cleaned.append((idx, s, "barcode", bc))
+        else:
+            if len(s) < 2:
+                raise HTTPException(422, f"query[{idx}] must have at least 2 non-space characters")
+            cleaned.append((idx, s, "text", s))
+
+    results: list[dict[str, Any]] = [
+        {"query": raw, "mode": mode, "albums": []} for _, raw, mode, _ in cleaned
+    ]
+    text_items = [(idx, val) for idx, _, mode, val in cleaned if mode == "text"]
+    bc_items = [(idx, val) for idx, _, mode, val in cleaned if mode == "barcode"]
+
+    with _conn() as conn:
+        if bc_items:
+            for idx, bc in bc_items:
+                rows = _barcode_pressing_rows(conn, barcode_variants(bc))
+                if not rows and (fb := barcode_wea_fallback_variants(bc)):
+                    rows = _barcode_pressing_rows(conn, fb)
+                if not rows:
+                    continue
+                counts: dict[str, int] = {}
+                for r in rows:
+                    counts[r["album_id"]] = counts.get(r["album_id"], 0) + 1
+                top_ids = [aid for aid, _ in sorted(counts.items(), key=lambda kv: -kv[1])[:per_query]]
+                cards = {a["id"]: a for a in conn.execute(
+                    f"select {ALBUM_COLS} from catalog.album a where a.id = any(%s)", (top_ids,)).fetchall()}
+                results[idx]["albums"] = [_album_card(cards[aid], score=1.0) for aid in top_ids if aid in cards]
+
+        if text_items:
+            with conn.transaction():
+                conn.execute("set local pg_trgm.word_similarity_threshold = 0.5")
+                rows = conn.execute(
+                    f"""select inp.pos, m.*
+                          from unnest(%(qs)s::text[]) with ordinality as inp(raw_q, pos)
+                          left join lateral (
+                            select {ALBUM_COLS},
+                                   word_similarity(inp.raw_q, a.search_text) as score,
+                                   word_similarity(n.q, n.t) + 0.3 * similarity(n.q, n.t)
+                                     + 0.05 * ln(1 + a.vinyl_versions) as rank
+                              from catalog.album a,
+                                   lateral (select regexp_replace(inp.raw_q, '\\mthe\\M\\s*', '', 'g') as q,
+                                                   regexp_replace(a.search_text, '\\mthe\\M\\s*', '', 'g') as t) n
+                             where inp.raw_q <%% a.search_text
+                             order by rank desc
+                             limit %(per_query)s
+                          ) m on true
+                         order by inp.pos, m.rank desc nulls last""",
+                    {"qs": [val.lower() for _, val in text_items], "per_query": per_query},
+                ).fetchall()
+            for r in rows:
+                if not r["id"]:
+                    continue
+                orig_idx = text_items[r["pos"] - 1][0]
+                results[orig_idx]["albums"].append(_album_card(r, score=round(r["score"], 2)))
+
+    return {"count": len(results), "results": results}
 
 
 @app.get("/v1/albums/{album_id}", tags=["Albums"], summary='Get an album',
@@ -482,7 +604,7 @@ def search(
                 cands.setdefault(r["release_id"], {})[field] = float(r.get("score") or 1.0)
 
         if barcode and (variants := barcode_variants(barcode)):
-            add(conn.execute(
+            bc_rows = conn.execute(
                 """select distinct release_id from (
                        select release_id from discogs.release_identifier
                         where type = 'Barcode' and value_normalized = any(%(v)s)
@@ -490,7 +612,18 @@ def search(
                        select p.release_id from musicbrainz.release r
                          join catalog.pressing p on p.mb_release = r.gid
                         where r.barcode_normalized = any(%(v)s)
-                   ) h limit 500""", {"v": variants}).fetchall(), "barcode")
+                   ) h limit 500""", {"v": variants}).fetchall()
+            if not bc_rows and (fb := barcode_wea_fallback_variants(barcode)):
+                bc_rows = conn.execute(
+                    """select distinct release_id from (
+                           select release_id from discogs.release_identifier
+                            where type = 'Barcode' and value_normalized = any(%(v)s)
+                           union
+                           select p.release_id from musicbrainz.release r
+                             join catalog.pressing p on p.mb_release = r.gid
+                            where r.barcode_normalized = any(%(v)s)
+                       ) h limit 500""", {"v": fb}).fetchall()
+            add(bc_rows, "barcode")
         if catno and (c := norm_code(catno)):
             add(conn.execute("select distinct release_id from discogs.release_label where catno_normalized = %s limit 2000",
                              (c,)).fetchall(), "catno")
@@ -610,13 +743,16 @@ def pressing(release_id: int) -> dict[str, Any]:
     extra_barcodes = sorted({m["barcode"] for m in mb if m["barcode"] and not barcodes})
 
     image_list = [{"type": i["type"], "of": "this pressing", "url": _caa(i["gid"], i["id"]),
+                   "thumb_500": _caa(i["gid"], i["id"], 500),
                    "thumb_250": _caa(i["gid"], i["id"], 250)} for i in images]
     if not image_list and a["cover_image_id"]:
         # No pressing-level images: show the album's cover, labelled so nobody mistakes it for this pressing.
         image_list = [{"type": "Front", "of": "album (another pressing)", "url": _caa(a["cover_mb_release"], a["cover_image_id"]),
+                       "thumb_500": _caa(a["cover_mb_release"], a["cover_image_id"], 500),
                        "thumb_250": _caa(a["cover_mb_release"], a["cover_image_id"], 250)}]
     elif not image_list and a.get("mb_release_group"):
-        image_list = [{"type": "Front", "of": "album (release group)", "url": _caa_rg(a["mb_release_group"], 500),
+        image_list = [{"type": "Front", "of": "album (release group)", "url": _caa_rg(a["mb_release_group"], 1200),
+                       "thumb_500": _caa_rg(a["mb_release_group"], 500),
                        "thumb_250": _caa_rg(a["mb_release_group"], 250)}]
 
     return {
