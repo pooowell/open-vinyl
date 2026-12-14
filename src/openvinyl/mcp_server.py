@@ -62,6 +62,11 @@ def build(api: Any) -> MCPServer:
         """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
         return call(api.albums, q=query, barcode=None, limit=min(limit, 50))
 
+    @server.tool(title="Batch match albums")
+    def batch_match_albums(queries: list[str], per_query: int = 3) -> dict[str, Any]:
+        """Resolve up to 25 album queries ('Artist Title' or 'barcode:012345678901') in a single call."""
+        return call(api.match_albums, q=queries[:25], per_query=max(1, min(per_query, 5)))
+
     @server.tool(title="Get an album")
     def get_album(album_id: str) -> dict[str, Any]:
         """One album: title, artist, year, cover, genres, ids in other catalogs and links."""

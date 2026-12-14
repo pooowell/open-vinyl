@@ -353,3 +353,17 @@ def test_batch_match_endpoint_validation_and_cache_headers():
     resp = _FakeResp()
     api._apply_cache_headers(_FakeReq(), resp, authenticated=False)
     assert "public" in resp.headers["Cache-Control"] and "s-maxage=3600" in resp.headers["Cache-Control"]
+
+
+def test_db_operational_error_returns_503_with_retry_after(monkeypatch):
+    import psycopg
+
+    def _boom():
+        raise psycopg.OperationalError("connection timed out")
+
+    monkeypatch.setattr(api, "_conn", _boom)
+    client = TestClient(api.app, raise_server_exceptions=False)
+    r = client.get("/v1/health")
+    assert r.status_code == 503
+    assert r.headers.get("retry-after") == "2"
+    assert "temporarily unavailable" in r.json()["detail"].lower()
