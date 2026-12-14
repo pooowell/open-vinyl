@@ -271,6 +271,9 @@ def test_vercel_entrypoint_and_kv_rest_env_vars(monkeypatch):
 def test_clean_artist_and_caa_release_group_cover_fallback():
     assert api._clean_artist("Sombr (2)") == "Sombr"
     assert api._clean_artist("Phoenix (14)") == "Phoenix"
+    assert api._clean_artist("Sombr (2), Phoenix (14)") == "Sombr, Phoenix"
+    assert api._clean_artist("Studio (2) & Friends") == "Studio & Friends"
+    assert api._clean_artist("Band (1977)") == "Band (1977)"
     assert api._clean_artist("Blink-182") == "Blink-182"
     assert api._clean_artist("21 Savage") == "21 Savage"
     assert api._clean_artist(None) is None
@@ -287,4 +290,66 @@ def test_clean_artist_and_caa_release_group_cover_fallback():
         "genres": ["Electronic"],
     })
     assert card["artist"] == "Tame Impala"
-    assert card["cover"] == "https://coverartarchive.org/release-group/08aa7a6c-3e43-4459-87b2-e47faf3a088a/front-250"
+    assert card["cover"] == "https://coverartarchive.org/release-group/08aa7a6c-3e43-4459-87b2-e47faf3a088a/front-500"
+    assert card["cover_lg"] == "https://coverartarchive.org/release-group/08aa7a6c-3e43-4459-87b2-e47faf3a088a/front-1200"
+
+    direct_card = api._album_card({
+        "id": "m38722",
+        "artist": "Fleetwood Mac",
+        "title": "Rumours",
+        "year": 1977,
+        "vinyl_versions": 503,
+        "cover_mb_release": "11111111-2222-3333-4444-555555555555",
+        "cover_image_id": 987654321,
+        "mb_release_group": None,
+        "genres": ["Rock"],
+    })
+    assert direct_card["cover"] == "https://coverartarchive.org/release/11111111-2222-3333-4444-555555555555/987654321-500.jpg"
+    assert direct_card["cover_lg"] == "https://coverartarchive.org/release/11111111-2222-3333-4444-555555555555/987654321-1200.jpg"
+
+
+def test_wea_11_and_12_digit_barcode_fallback():
+    # Valid 12-digit UPC-A (075992368612) -> falls back to 11-digit checkless WEA body (7599236861 / 07599236861)
+    assert api._upc_a_check_digit("07599236861") == "2"
+    fb_from_12 = api.barcode_wea_fallback_variants("075992368612")
+    assert "07599236861" in fb_from_12
+    assert "7599236861" in fb_from_12
+
+    # Valid 13-digit EAN-13 wrapping UPC-A (0075992368612) -> same 11-digit fallback
+    fb_from_13 = api.barcode_wea_fallback_variants("0075992368612")
+    assert "07599236861" in fb_from_13
+
+    # 11-digit WEA input (07599236861) -> computes check digit '2' -> matches 12/13-digit forms
+    fb_from_11 = api.barcode_wea_fallback_variants("07599236861")
+    assert "075992368612" in fb_from_11
+    assert "0075992368612" in fb_from_11
+
+    # Invalid 12-digit check digit should NOT trigger fallback
+    assert api.barcode_wea_fallback_variants("075992368619") == []
+
+
+def test_batch_match_endpoint_validation_and_cache_headers():
+    client = TestClient(api.app, raise_server_exceptions=False)
+    # Missing q -> 422
+    assert client.get("/v1/albums/match").status_code == 422
+    # Too short text query -> 422
+    assert client.get("/v1/albums/match?q=a").status_code == 422
+    # Invalid barcode length -> 422
+    assert client.get("/v1/albums/match?q=barcode:12345").status_code == 422
+    # Over 25 queries -> 422
+    qs = "&".join(f"q=album+{i}" for i in range(26))
+    assert client.get(f"/v1/albums/match?{qs}").status_code == 422
+
+    # Cache header applies to /v1/albums/match just like /v1/albums
+    class _FakeResp:
+        def __init__(self):
+            self.status_code = 200
+            self.headers = {}
+
+    class _FakeReq:
+        method = "GET"
+        url = type("U", (), {"path": "/v1/albums/match"})()
+
+    resp = _FakeResp()
+    api._apply_cache_headers(_FakeReq(), resp, authenticated=False)
+    assert "public" in resp.headers["Cache-Control"] and "s-maxage=3600" in resp.headers["Cache-Control"]
