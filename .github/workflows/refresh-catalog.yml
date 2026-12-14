@@ -141,6 +141,7 @@ jobs:
   quality-gates:
     name: 4. Run pre-publish quality gates
     needs: [build-catalog]
+    if: always() && !cancelled() && needs.build-catalog.result == 'success'
     runs-on: ${{ inputs.runner_label }}
     steps:
       - name: Validate row counts, covers, ISRCs & derived holdout precision
@@ -152,7 +153,7 @@ jobs:
   publish:
     name: 5. Publish to serving DB & smoke test
     needs: [quality-gates]
-    if: inputs.publish
+    if: always() && !cancelled() && needs.quality-gates.result == 'success' && inputs.publish
     runs-on: ${{ inputs.runner_label }}
     steps:
       - name: Stream catalog subset to TARGET_DATABASE_URL
