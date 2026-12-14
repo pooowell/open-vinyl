@@ -1035,16 +1035,36 @@ def me(request: Request) -> dict[str, Any]:
             "usage_today": {"requests": k["requests_today"], "limited": k["limited_today"]}}
 
 
+def _fast_table_count(conn: psycopg.Connection, regclass: str) -> int:
+    """Instant row estimate from pg_class.reltuples (accurate right after ANALYZE), avoiding multi-GB
+    sequential COUNT(*) scans on 4M-8M row serverless Postgres tables."""
+    row = conn.execute("select greatest(reltuples::bigint, 0) as n from pg_class where oid = %s::regclass",
+                       (regclass,)).fetchone()
+    n = int(row["n"]) if row else 0
+    if n == 0:
+        exact = conn.execute(f"select count(*) as n from {regclass}").fetchone()
+        return int(exact["n"]) if exact else 0
+    return n
+
+
 @app.get("/v1/health", tags=["System"], summary='Health and data versions',
           description='Album, pressing and indexed-cover counts, plus the dump date and status of the latest load of each source.')
 def health() -> dict[str, Any]:
     with _conn() as conn:
-        runs = conn.execute("""select distinct on (source, entity) source, entity, dump_date, status, finished_at
+        runs = conn.execute("""select distinct on (source, entity) source, entity, dump_date, status, finished_at,
+                                      records_seen, records_kept
                                  from ops.ingest_run order by source, entity, id desc""").fetchall()
-        counts = conn.execute("""select (select count(*) from catalog.album) as albums,
-                                        (select count(*) from catalog.pressing) as pressings,
-                                        (select count(*) from cover.embedding) as covers_indexed""").fetchone()
-    return {"status": "ok", **counts, "sources": runs}
+        cat_run = next((r for r in runs if r["source"] == "catalog" and r["entity"] == "album+pressing"
+                        and r["status"] == "succeeded"), None)
+        if cat_run and cat_run.get("records_kept") and cat_run.get("records_seen"):
+            albums_n = int(cat_run["records_kept"])
+            pressings_n = int(cat_run["records_seen"])
+        else:
+            albums_n = _fast_table_count(conn, "catalog.album")
+            pressings_n = _fast_table_count(conn, "catalog.pressing")
+        covers_n = _fast_table_count(conn, "cover.embedding")
+    sources = [{k: r[k] for k in ("source", "entity", "dump_date", "status", "finished_at")} for r in runs]
+    return {"status": "ok", "albums": albums_n, "pressings": pressings_n, "covers_indexed": covers_n, "sources": sources}
 
 
 # ---------------------------------------------------------------- MCP (agents)
