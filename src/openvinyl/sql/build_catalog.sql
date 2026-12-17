@@ -67,7 +67,7 @@ create index on mbrel (release_id);
 analyze mbrel;
 
 -- pressings
-truncate catalog.pressing, catalog.album, catalog.album_isrc;
+truncate catalog.pressing, catalog.album, catalog.album_isrc, catalog.album_spotify_id;
 insert into catalog.pressing (
     release_id, album_id, album_link, album_confidence, album_reason,
     artist, title, country, year, released, labels, catnos, descriptions,
@@ -420,6 +420,43 @@ select distinct on (upper(trim(i.isrc)), al.id)
           (mr.status = 1) desc,
           i.id;
 
+-- Compact vinyl-only Spotify album ID -> catalog.album bridge from MusicBrainz CC0 URL relationships
+with sp_urls as (
+    select u.id as url_id,
+           (regexp_match(u.url, '^https?://(?:open|play)\.spotify\.com/album/([A-Za-z0-9]{22})(?:[/?#]|$)'))[1] as spotify_id
+      from musicbrainz.url u
+     where u.url like '%spotify.com/album/%'
+),
+sp_links as (
+    select su.spotify_id, al.id as album_id, 'release_group_url' as source, 1 as prio
+      from sp_urls su
+      join musicbrainz.l_release_group_url l on l.entity1 = su.url_id
+      join musicbrainz.release_group rg on rg.id = l.entity0
+      join catalog.album al on al.mb_release_group = rg.gid
+     where su.spotify_id is not null
+    union all
+    select su.spotify_id, al.id as album_id, 'release_url' as source, 2 as prio
+      from sp_urls su
+      join musicbrainz.l_release_url l on l.entity1 = su.url_id
+      join musicbrainz.release mr on mr.id = l.entity0
+      join musicbrainz.release_group rg on rg.id = mr.release_group
+      join catalog.album al on al.mb_release_group = rg.gid
+     where su.spotify_id is not null
+    union all
+    select su.spotify_id, p.album_id, 'release_url' as source, 3 as prio
+      from sp_urls su
+      join musicbrainz.l_release_url l on l.entity1 = su.url_id
+      join musicbrainz.release mr on mr.id = l.entity0
+      join catalog.pressing p on p.mb_release = mr.gid
+     where su.spotify_id is not null
+)
+insert into catalog.album_spotify_id (spotify_id, album_id, source)
+select distinct on (spotify_id, album_id)
+       spotify_id, album_id, source
+  from sp_links
+ order by spotify_id, album_id, prio;
+
 analyze catalog.pressing;
 analyze catalog.album;
 analyze catalog.album_isrc;
+analyze catalog.album_spotify_id;

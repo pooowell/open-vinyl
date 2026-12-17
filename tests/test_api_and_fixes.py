@@ -465,3 +465,289 @@ def test_blue_green_stage_index_ddl_and_wikidata_p2206_trim():
     wd_claim = next(t for t in publish.TABLES if t[0] == "wikidata.claim")
     assert wd_claim[2] == "property = 'P2206'"
     assert any(t[0] == "catalog.album_isrc" for t in publish.TABLES)
+    assert any(t[0] == "catalog.album_spotify_id" for t in publish.TABLES)
+
+
+def test_spotify_id_parsing_validation_and_lookup(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    parsed = api._parse_spotify_ids(
+        "4LH4d3cOWNNsVw41Gqt2kv, https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv?si=abc, spotify:album:1bt6q2SruMsBtcerNVtpZB"
+    )
+    assert parsed == ["4LH4d3cOWNNsVw41Gqt2kv", "1bt6q2SruMsBtcerNVtpZB"]
+
+    client = TestClient(api.app, raise_server_exceptions=False)
+    assert client.get("/v1/albums?spotify_id=not_valid").status_code == 422
+    too_many = ",".join(f"4LH4d3cOWNNsVw41Gqt{i:03d}" for i in range(51))
+    assert client.get(f"/v1/albums?spotify_id={too_many}").status_code == 422
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            assert "catalog.album_spotify_id" in sql
+            return _FakeCur([{
+                "spotify_id": "4LH4d3cOWNNsVw41Gqt2kv",
+                "source": "release_group_url",
+                "id": "m10362",
+                "kind": "discogs_master",
+                "title": "The Dark Side Of The Moon",
+                "artist": "Pink Floyd",
+                "year": 1973,
+                "vinyl_versions": 1200,
+                "genres": ["Rock"],
+                "styles": ["Psychedelic Rock"],
+                "wikidata_genres": [],
+                "discogs_master_id": 10362,
+                "main_release_id": 1873013,
+                "mb_release_group": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
+                "mb_release_group_source": "musicbrainz",
+                "wikidata_qid": None,
+                "enwiki_url": None,
+                "cover_mb_release": None,
+                "cover_image_id": None,
+            }])
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    r = client.get("/v1/albums?spotify_id=4LH4d3cOWNNsVw41Gqt2kv,1bt6q2SruMsBtcerNVtpZB")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["count"] == 1
+    assert body["results"][0]["albums"][0]["id"] == "m10362"
+    assert body["results"][0]["albums"][0]["link_source"] == "release_group_url"
+    assert body["results"][1]["albums"] == []
+
+
+def test_discover_albums_validation_and_query(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+    assert client.get("/v1/albums/discover?year_min=2025&year_max=2020").status_code == 422
+    assert client.get("/v1/albums/discover?sort=bogus").status_code == 422
+    assert client.get("/v1/albums/discover?limit=101").status_code == 422
+
+    captured: list[tuple[str, dict]] = []
+
+    class _FakeCur:
+        def fetchall(self):
+            return [{
+                "id": "m38722",
+                "kind": "discogs_master",
+                "title": "Rumours",
+                "artist": "Fleetwood Mac",
+                "year": 1977,
+                "vinyl_versions": 503,
+                "genres": ["Rock"],
+                "styles": ["Classic Rock", "Soft Rock"],
+                "wikidata_genres": [],
+                "discogs_master_id": 38722,
+                "main_release_id": 100,
+                "mb_release_group": None,
+                "mb_release_group_source": None,
+                "wikidata_qid": None,
+                "enwiki_url": None,
+                "cover_mb_release": "11111111-2222-3333-4444-555555555555",
+                "cover_image_id": 999,
+            }]
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            captured.append((sql, params or {}))
+            return _FakeCur()
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    r = client.get("/v1/albums/discover?sort=recent&genre=Rock,Jazz&year_min=1970&limit=10")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["sort"] == "recent"
+    assert body["count"] == 1
+    assert body["albums"][0]["id"] == "m38722"
+    assert body["albums"][0]["styles"] == ["Classic Rock", "Soft Rock"]
+    assert "a.genres && %(genres)s::text[]" in captured[0][0]
+    assert "order by a.year desc, a.vinyl_versions desc" in captured[0][0]
+    assert captured[0][1]["genres"] == ["Rock", "Jazz"]
+    assert "s-maxage=3600" in r.headers.get("cache-control", "")
+
+
+def test_batch_barcodes_set_based_lookup_and_wea_fallback(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+    assert client.post("/v1/barcodes/batch", json={"barcodes": []}).status_code == 422
+    assert client.post("/v1/barcodes/batch", json={"barcodes": ["12345"]}).status_code == 422
+    assert client.post("/v1/barcodes/batch", json={"barcodes": ["093624952176"] * 101}).status_code == 422
+
+    # Direct match for 093624952176 (one_pressing) + WEA 11-digit fallback for 075992368612 + miss for 999999999999
+    def _fake_pressing(norm: str, release_id: int, album_id: str, title: str):
+        return {
+            "matched_norm": norm,
+            "release_id": release_id,
+            "album_id": album_id,
+            "album_link": "discogs_master",
+            "album_confidence": 1.0,
+            "artist": "Artist",
+            "title": title,
+            "country": "US",
+            "year": 1984,
+            "released": "1984",
+            "labels": ["Warner"],
+            "catnos": ["W-1"],
+            "descriptions": ["LP"],
+            "format_text": None,
+            "plants": [],
+            "has_barcode": True,
+            "runout_count": 0,
+            "barcode_source": ["discogs"],
+        }
+
+    def _fake_album(album_id: str, title: str):
+        return {
+            "id": album_id,
+            "kind": "discogs_master",
+            "title": title,
+            "artist": "Artist",
+            "year": 1984,
+            "vinyl_versions": 12,
+            "genres": ["Rock"],
+            "styles": [],
+            "wikidata_genres": [],
+            "discogs_master_id": 1,
+            "main_release_id": 10,
+            "mb_release_group": None,
+            "mb_release_group_source": None,
+            "wikidata_qid": None,
+            "enwiki_url": None,
+            "cover_mb_release": None,
+            "cover_image_id": None,
+        }
+
+    calls = [0]
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            if "catalog.album a where a.id = any" in sql:
+                return _FakeCur([_fake_album("m1", "Direct LP"), _fake_album("m2", "WEA LP")])
+            calls[0] += 1
+            if calls[0] == 1:
+                return _FakeCur([_fake_pressing("093624952176", 101, "m1", "Direct LP")])
+            return _FakeCur([_fake_pressing("07599236861", 202, "m2", "WEA LP")])
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    r = client.post(
+        "/v1/barcodes/batch",
+        json={"barcodes": ["093624952176", "075992368612", "999999999999"], "include_pressings": True},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["count"] == 3 and body["matched"] == 2
+    assert body["results"][0]["match"] == "one_pressing"
+    assert body["results"][0]["albums"][0]["pressings"]["matched"] == 1
+    assert body["results"][1]["match"] == "one_pressing"
+    assert body["results"][1]["barcode_fallback"] == "upc_check_digit"
+    assert body["results"][2]["match"] == "none"
+
+
+def test_album_include_tracklist_and_pressings_runout_filter(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+    # Short runout (<2 chars) on album pressings returns 422
+    assert client.get("/v1/albums/m10362/pressings?runout=A").status_code == 422
+
+    seen_sql: list[str] = []
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchone(self):
+            return self._rows[0] if self._rows else None
+
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            seen_sql.append(sql)
+            if "from catalog.album a where a.id" in sql:
+                return _FakeCur([{
+                    "id": "m10362",
+                    "kind": "discogs_master",
+                    "title": "The Dark Side Of The Moon",
+                    "artist": "Pink Floyd",
+                    "year": 1973,
+                    "vinyl_versions": 1200,
+                    "genres": ["Rock"],
+                    "styles": ["Psychedelic Rock"],
+                    "wikidata_genres": [],
+                    "discogs_master_id": 10362,
+                    "main_release_id": 1873013,
+                    "mb_release_group": None,
+                    "mb_release_group_source": None,
+                    "wikidata_qid": None,
+                    "enwiki_url": None,
+                    "cover_mb_release": None,
+                    "cover_image_id": None,
+                }])
+            if "select 1 from catalog.pressing where release_id" in sql:
+                return _FakeCur([{"?column?": 1}])
+            if "group by 1 order by 2 desc" in sql:
+                return _FakeCur([{"album_link": "discogs_master", "n": 1200, "confidence": 1.0, "reason": None}])
+            if "from discogs.release_track" in sql:
+                return _FakeCur([
+                    {"side_pos": "A1", "title": "Speak To Me", "duration": "1:30"},
+                    {"side_pos": "A2", "title": "Breathe", "duration": "2:43"},
+                ])
+            if "select 1 from catalog.album where id" in sql:
+                return _FakeCur([{"?column?": 1}])
+            if "select count(*) as n from catalog.pressing" in sql:
+                return _FakeCur([{"n": 1}])
+            if "group by v order by n desc" in sql:
+                return _FakeCur([])
+            if "from catalog.pressing p where" in sql:
+                return _FakeCur([])
+            return _FakeCur([])
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    r_alb = client.get("/v1/albums/m10362?include=tracklist")
+    assert r_alb.status_code == 200
+    alb = r_alb.json()
+    assert alb["tracklist_release_id"] == 1873013
+    assert [t["title"] for t in alb["tracklist"]] == ["Speak To Me", "Breathe"]
+
+    r_pr = client.get("/v1/albums/m10362/pressings?runout=STERLING&country=US")
+    assert r_pr.status_code == 200
+    assert r_pr.json()["filters"]["runout"] == "STERLING"
+    assert any("ri.type = 'Matrix / Runout'" in s and "ri.release_id = p.release_id" in s for s in seen_sql)

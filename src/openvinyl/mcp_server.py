@@ -55,37 +55,57 @@ def build(api: Any) -> MCPServer:
 
         Returns `match` (one_pressing, one_album, several_albums or none) and album cards; each album
         carries the pressings that have this barcode. 99% of barcodes land on a single album."""
-        return call(api.albums, q=None, barcode=barcode, isrc=None, limit=20)
+        return call(api.albums, q=None, barcode=barcode, isrc=None, spotify_id=None, limit=20)
 
     @server.tool(title="Look up ISRCs")
     def lookup_isrc(isrcs: list[str]) -> dict[str, Any]:
         """Resolve 1 to 50 song ISRCs (e.g. ['USUM71502498']) to vinyl album cards and MusicBrainz recording IDs."""
-        return call(api.albums, q=None, barcode=None, isrc=",".join(isrcs[:50]), limit=20)
+        return call(api.albums, q=None, barcode=None, isrc=",".join(isrcs[:50]), spotify_id=None, limit=20)
+
+    @server.tool(title="Look up Spotify album IDs")
+    def lookup_spotify_albums(spotify_ids: list[str]) -> dict[str, Any]:
+        """Resolve 1 to 50 Spotify album IDs (or open.spotify.com/album/... URLs) to vinyl album cards via MusicBrainz CC0 links."""
+        return call(api.albums, q=None, barcode=None, isrc=None, spotify_id=",".join(spotify_ids[:50]), limit=20)
 
     @server.tool(title="Search albums")
     def search_albums(query: str, limit: int = 10) -> dict[str, Any]:
         """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
-        return call(api.albums, q=query, barcode=None, isrc=None, limit=min(limit, 50))
+        return call(api.albums, q=query, barcode=None, isrc=None, spotify_id=None, limit=min(limit, 50))
+
+    @server.tool(title="Discover vinyl albums")
+    def discover_albums(sort: str = "popular", genre: list[str] | None = None, style: list[str] | None = None,
+                        year_min: int | None = None, year_max: int | None = None,
+                        has_cover: bool = True, limit: int = 20, offset: int = 0) -> dict[str, Any]:
+        """Browse vinyl albums by catalog popularity (`popular`) or release recency (`recent`), optionally filtered by genre, style, and years."""
+        return call(api.discover_albums, sort="recent" if sort == "recent" else "popular",
+                    genre=genre or [], style=style or [], year_min=year_min, year_max=year_max,
+                    has_cover=has_cover, limit=max(1, min(limit, 100)), offset=max(0, offset))
 
     @server.tool(title="Batch match albums")
     def batch_match_albums(queries: list[str], per_query: int = 3) -> dict[str, Any]:
         """Resolve up to 25 album queries ('Artist Title' or 'barcode:012345678901') in a single call."""
         return call(api.match_albums, q=queries[:25], per_query=max(1, min(per_query, 5)))
 
+    @server.tool(title="Batch look up barcodes")
+    def batch_lookup_barcodes(barcodes: list[str], include_pressings: bool = True) -> dict[str, Any]:
+        """Resolve 1 to 100 UPC/EAN barcodes in one call, returning per-barcode match specificity and matched pressings."""
+        return call(api.batch_barcodes, req=api.BarcodeBatchRequest(barcodes=barcodes[:100], include_pressings=include_pressings))
+
     @server.tool(title="Get an album")
-    def get_album(album_id: str) -> dict[str, Any]:
-        """One album: title, artist, year, cover, genres, ids in other catalogs and links."""
-        return call(api.album, album_id=album_id)
+    def get_album(album_id: str, include_tracklist: bool = False) -> dict[str, Any]:
+        """One album: title, artist, year, cover, genres, ids in other catalogs, links, and optionally its main vinyl tracklist."""
+        return call(api.album, album_id=album_id, include=["tracklist"] if include_tracklist else [])
 
     @server.tool(title="List an album's pressings")
     def list_pressings(album_id: str, country: str | None = None, year: int | None = None,
                        label: str | None = None, format: list[str] | None = None, plant: str | None = None,
-                       catno: str | None = None, limit: int = 25, offset: int = 0) -> dict[str, Any]:
+                       catno: str | None = None, runout: str | None = None, limit: int = 25, offset: int = 0) -> dict[str, Any]:
         """An album's vinyl pressings, filtered, with facet counts for country, year, label, format and plant.
 
         Use the facets to decide what to ask the user next. `format` values must all apply (e.g. ["LP", "Reissue"])."""
         return call(api.album_pressings, album_id=album_id, country=country, year=year, label=label,
-                    format=format or [], plant=plant, catno=catno, limit=max(1, min(limit, 100)), offset=max(0, offset))
+                    format=format or [], plant=plant, catno=catno, runout=runout,
+                    limit=max(1, min(limit, 100)), offset=max(0, offset))
 
     @server.tool(title="Find pressings by code")
     def find_pressings_by_code(barcode: str | None = None, catno: str | None = None, runout: str | None = None,

@@ -3,10 +3,12 @@
 The API serves data; narrowing a pressing down step by step is an application concern.
 
     POST /v1/identify                 cover photo -> album candidates
-    GET  /v1/albums?q= | ?barcode= | ?isrc=  text, barcode or ISRC -> albums
+    GET  /v1/albums?q= | ?barcode= | ?isrc= | ?spotify_id=  text, barcode, ISRC or Spotify ID -> albums
     GET  /v1/albums/match             batch resolve up to 25 text or barcode queries in one request
-    GET  /v1/albums/{id}              one album
-    GET  /v1/albums/{id}/pressings    its pressings, filterable, with facet counts
+    GET  /v1/albums/discover          browse popular, recent, or genre/style-filtered vinyl albums
+    POST /v1/barcodes/batch           pressing-aware batch lookup of up to 100 barcodes in one request
+    GET  /v1/albums/{id}              one album (optional ?include=tracklist)
+    GET  /v1/albums/{id}/pressings    its pressings, filterable (including runout), with facet counts
     GET  /v1/pressings/{id}           one pressing (Discogs release id), all sources merged
     GET  /v1/search                   exact codes (barcode, catno, runout) -> pressings
     GET  /v1/derived/rules            how derived fields are made, and how well each rule tests
@@ -30,7 +32,7 @@ import os
 import re
 import secrets
 import sys
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 import psycopg
@@ -276,18 +278,21 @@ def _album_card(a: dict, **extra: Any) -> dict:
 
 
 @app.get("/v1/albums", tags=["Albums"], summary='Find albums',
-          description='Find albums by text (`q`), by `barcode`, or by `isrc` (1–50 comma-separated 12-character recording ISRCs). All three return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nText search matches artist and title in any order, ignores "the", and ranks well-known albums above one-off releases with a similar name.')
+          description='Find albums by text (`q`), by `barcode`, by `isrc` (1–50 comma-separated 12-character recording ISRCs), or by `spotify_id` (1–50 comma-separated 22-character Spotify album IDs via MusicBrainz CC0 URL links). All four return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nWith `spotify_id`, returns each requested Spotify album ID alongside matching vinyl `albums` from MusicBrainz CC0 URL relationships.\n\nText search matches artist and title in any order, ignores "the", and ranks well-known albums above one-off releases with a similar name.')
 def albums(q: str | None = Query(None, min_length=2, description="artist and/or title, any order"),
            barcode: str | None = Query(None, description="as printed; spaces, dashes and leading zeros are fine"),
            isrc: str | None = Query(None, description="1 to 50 comma-separated ISRCs (e.g. USUM71502498)"),
+           spotify_id: str | None = Query(None, description="1 to 50 comma-separated 22-char Spotify album IDs or URLs"),
            limit: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    """Find albums by text, by barcode, or by ISRC. All return the same album cards."""
+    """Find albums by text, by barcode, by ISRC, or by Spotify album ID. All return the same album cards."""
+    if spotify_id:
+        return _albums_by_spotify_id(spotify_id)
     if isrc:
         return _albums_by_isrc(isrc)
     if barcode:
         return _albums_by_barcode(barcode)
     if not q:
-        raise HTTPException(400, "give q (artist and/or title), barcode, or isrc")
+        raise HTTPException(400, "give q (artist and/or title), barcode, isrc, or spotify_id")
     q_clean = q.strip()
     if len(q_clean) < 2:
         raise HTTPException(422, "q must have at least 2 non-space characters")
@@ -311,6 +316,60 @@ def albums(q: str | None = Query(None, min_length=2, description="artist and/or 
 
 
 _ISRC_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{3}\d{7}$")
+_SPOTIFY_ID_RE = re.compile(r"^[A-Za-z0-9]{22}$")
+_SPOTIFY_URL_RE = re.compile(r"(?:(?:open|play)\.spotify\.com/album/|spotify:album:)([A-Za-z0-9]{22})")
+
+
+def _parse_spotify_ids(raw: str) -> list[str]:
+    """Parse 1..50 comma-separated 22-char Spotify album IDs (or open.spotify.com/album/... URLs)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for part in raw.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if m := _SPOTIFY_URL_RE.search(token):
+            sid = m.group(1)
+        elif _SPOTIFY_ID_RE.fullmatch(token):
+            sid = token
+        else:
+            raise HTTPException(422, f"invalid Spotify album ID {token!r}: expected 22 base62 characters")
+        if sid not in seen:
+            seen.add(sid)
+            out.append(sid)
+    if not out:
+        raise HTTPException(422, "give at least one valid 22-character Spotify album ID")
+    if len(out) > 50:
+        raise HTTPException(422, "at most 50 Spotify album IDs per request")
+    return out
+
+
+def _albums_by_spotify_id(raw_ids: str) -> dict[str, Any]:
+    """Resolve 1..50 Spotify album IDs to matching vinyl albums via catalog.album_spotify_id."""
+    ids = _parse_spotify_ids(raw_ids)
+    try:
+        with _conn() as conn:
+            rows = conn.execute(
+                f"""select asi.spotify_id, asi.source, {ALBUM_COLS}
+                      from catalog.album_spotify_id asi
+                      join catalog.album a on a.id = asi.album_id
+                     where asi.spotify_id = any(%s)
+                     order by asi.spotify_id, a.vinyl_versions desc, a.year nulls last, a.id""",
+                (ids,),
+            ).fetchall()
+    except psycopg.errors.UndefinedTable:
+        rows = []
+    grouped: dict[str, list[dict]] = {}
+    for r in rows:
+        grouped.setdefault(r["spotify_id"], []).append(r)
+    results = []
+    for sid in ids:
+        hits = grouped.get(sid, [])
+        results.append({
+            "spotify_id": sid,
+            "albums": [_album_card(h, link_source=h["source"]) for h in hits[:10]],
+        })
+    return {"query": {"spotify_id": ids}, "count": sum(1 for r in results if r["albums"]), "results": results}
 
 
 def _parse_isrcs(raw: str) -> list[str]:
@@ -496,9 +555,241 @@ def match_albums(
     return {"count": len(results), "results": results}
 
 
+@app.get(
+    "/v1/albums/discover",
+    tags=["Albums"],
+    summary="Discover vinyl albums",
+    description=(
+        "Browse the vinyl catalog without a search string. Sort by `popular` (most vinyl pressings in the catalog) "
+        "or `recent` (newest release years first), optionally filtered by `genre`, `style`, `year_min`, `year_max`, "
+        "and `has_cover` (verified Cover Art Archive front cover). CDN-cacheable and backed by partial indexes."
+    ),
+)
+def discover_albums(
+    sort: Literal["popular", "recent"] = Query("popular", description="popular (most vinyl pressings) or recent (newest releases)"),
+    genre: list[str] = Query([], description="filter by Discogs genre(s), e.g. Jazz, Electronic (matches any)"),
+    style: list[str] = Query([], description="filter by Discogs style(s), e.g. Hard Bop, Shoegaze (matches any)"),
+    year_min: int | None = Query(None, ge=1880, le=2100),
+    year_max: int | None = Query(None, ge=1880, le=2100),
+    has_cover: bool = Query(True, description="require a verified Cover Art Archive front cover"),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=5000),
+) -> dict[str, Any]:
+    """Browse vinyl albums by catalog popularity, recency, genre, style, and release-year range."""
+    if year_min is not None and year_max is not None and year_min > year_max:
+        raise HTTPException(422, "year_min cannot be greater than year_max")
+
+    clean_genres = [p.strip() for item in genre for p in item.split(",") if p.strip()][:10]
+    clean_styles = [p.strip() for item in style for p in item.split(",") if p.strip()][:10]
+
+    where: list[str] = []
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if has_cover:
+        where.append("a.cover_image_id is not null")
+    if sort == "recent":
+        where.append("a.year is not null")
+        where.append("a.year <= extract(year from now())::int + 1")
+        if not clean_genres and not clean_styles:
+            where.append("a.vinyl_versions >= 2")
+    if clean_genres:
+        where.append("a.genres && %(genres)s::text[]")
+        params["genres"] = clean_genres
+    if clean_styles:
+        where.append("a.styles && %(styles)s::text[]")
+        params["styles"] = clean_styles
+    if year_min is not None:
+        where.append("a.year >= %(year_min)s")
+        params["year_min"] = year_min
+    if year_max is not None:
+        where.append("a.year <= %(year_max)s")
+        params["year_max"] = year_max
+
+    filt = ("where " + " and ".join(where)) if where else ""
+    order = "a.year desc, a.vinyl_versions desc, a.id" if sort == "recent" else "a.vinyl_versions desc, a.id"
+
+    with _conn() as conn:
+        rows = conn.execute(
+            f"""select {ALBUM_COLS}
+                  from catalog.album a
+                 {filt}
+                 order by {order}
+                 limit %(limit)s offset %(offset)s""",
+            params,
+        ).fetchall()
+
+    applied_filters = {
+        k: v
+        for k, v in dict(
+            genre=clean_genres or None,
+            style=clean_styles or None,
+            year_min=year_min,
+            year_max=year_max,
+            has_cover=has_cover,
+        ).items()
+        if v is not None
+    }
+    return {
+        "sort": sort,
+        "filters": applied_filters,
+        "count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "albums": [_album_card(r, styles=r["styles"]) for r in rows],
+    }
+
+
+class BarcodeBatchRequest(BaseModel):
+    barcodes: list[str] = Field(..., min_length=1, max_length=100, description="1 to 100 UPC/EAN barcodes")
+    include_pressings: bool = Field(True, description="include matched pressing items per album (same contract as GET /v1/albums?barcode=)")
+
+
+def _batch_barcode_rows(conn: psycopg.Connection, all_variants: list[str]) -> list[dict]:
+    if not all_variants:
+        return []
+    return conn.execute(
+        """with hits as (
+               select value_normalized as matched_norm, release_id, 'discogs' as source
+                 from discogs.release_identifier
+                where type = 'Barcode' and value_normalized = any(%(v)s)
+               union
+               select r.barcode_normalized as matched_norm, p.release_id, 'musicbrainz' as source
+                 from musicbrainz.release r
+                 join catalog.pressing p on p.mb_release = r.gid
+                where r.barcode_normalized = any(%(v)s)
+           )
+           select h.matched_norm, p.*, array_agg(distinct h.source) as barcode_source
+             from hits h
+             join catalog.pressing p using (release_id)
+            group by h.matched_norm, p.release_id
+            order by p.year nulls last, p.release_id""",
+        {"v": all_variants},
+    ).fetchall()
+
+
+@app.post(
+    "/v1/barcodes/batch",
+    tags=["Albums"],
+    summary="Batch look up barcodes (pressing-aware)",
+    description=(
+        "Resolve 1 to 100 UPC/EAN barcodes in a single request and one set-based database pass. "
+        "Returns per-barcode `match` specificity (`one_pressing`, `one_album`, `several_albums`, `none`), "
+        "1980s WEA 11/12-digit check-digit fallback metadata, and (when `include_pressings=true`) the matched pressings "
+        "per album—designed for rapid multi-sleeve scanning and unknown-barcode rechecks without burning rate-limit tokens."
+    ),
+)
+def batch_barcodes(req: BarcodeBatchRequest) -> dict[str, Any]:
+    """Set-based pressing-aware lookup of up to 100 barcodes."""
+    parsed: list[tuple[str, list[str], list[str]]] = []
+    direct_pool: set[str] = set()
+    for idx, raw in enumerate(req.barcodes):
+        digits = re.sub(r"\D", "", raw)
+        if not 8 <= len(digits) <= 14:
+            raise HTTPException(422, f"barcodes[{idx}] must have 8 to 14 digits (UPC-A has 12, EAN-13 has 13)")
+        variants = barcode_variants(raw)
+        fb = barcode_wea_fallback_variants(raw)
+        direct_pool.update(variants)
+        parsed.append((raw, variants, fb))
+
+    with _conn() as conn:
+        direct_rows = _batch_barcode_rows(conn, sorted(direct_pool))
+        by_norm: dict[str, list[dict]] = {}
+        for r in direct_rows:
+            by_norm.setdefault(r["matched_norm"], []).append(r)
+
+        # Collect WEA check-digit fallback variants only for inputs that missed on Pass 1
+        fb_pool: set[str] = set()
+        for _, variants, fb in parsed:
+            if not any(v in by_norm for v in variants) and fb:
+                fb_pool.update(fb)
+
+        fb_by_norm: dict[str, list[dict]] = {}
+        if fb_pool:
+            for r in _batch_barcode_rows(conn, sorted(fb_pool)):
+                fb_by_norm.setdefault(r["matched_norm"], []).append(r)
+
+        # Map each input barcode to its deduplicated pressing rows and gather all needed album IDs
+        per_input: list[tuple[str, list[dict], str | None]] = []
+        album_ids: set[str] = set()
+        for raw, variants, fb in parsed:
+            seen_rel: dict[int, dict] = {}
+            fallback_used: str | None = None
+            for v in variants:
+                for r in by_norm.get(v, ()):
+                    seen_rel.setdefault(r["release_id"], r)
+            if not seen_rel and fb:
+                for v in fb:
+                    for r in fb_by_norm.get(v, ()):
+                        seen_rel.setdefault(r["release_id"], r)
+                if seen_rel:
+                    fallback_used = "upc_check_digit"
+            rows_for_bc = sorted(seen_rel.values(), key=lambda r: (r["year"] is None, r["year"] or 0, r["release_id"]))
+            for r in rows_for_bc:
+                album_ids.add(r["album_id"])
+            per_input.append((raw, rows_for_bc, fallback_used))
+
+        cards: dict[str, dict] = {}
+        if album_ids:
+            cards = {
+                a["id"]: a
+                for a in conn.execute(
+                    f"select {ALBUM_COLS} from catalog.album a where a.id = any(%s)",
+                    (list(album_ids),),
+                ).fetchall()
+            }
+
+    results: list[dict[str, Any]] = []
+    matched_count = 0
+    for raw, rows_for_bc, fallback_used in per_input:
+        by_album: dict[str, list[dict]] = {}
+        for r in rows_for_bc:
+            by_album.setdefault(r["album_id"], []).append(r)
+        albums_out = []
+        for album_id, ps in sorted(by_album.items(), key=lambda kv: -len(kv[1])):
+            card = cards.get(album_id)
+            if not card:
+                continue
+            extra: dict[str, Any] = {}
+            if req.include_pressings:
+                extra["pressings"] = {
+                    "matched": len(ps),
+                    "of_vinyl_versions": card["vinyl_versions"],
+                    "items": [_pressing_row(r) | {"barcode_source": r["barcode_source"]} for r in ps],
+                }
+            else:
+                extra["pressings_matched"] = len(ps)
+            albums_out.append(_album_card(card, **extra))
+
+        if not albums_out:
+            match = "none"
+        elif len(albums_out) > 1:
+            match = "several_albums"
+        else:
+            first_ps_count = len(by_album[albums_out[0]["id"]])
+            match = "one_pressing" if first_ps_count == 1 else "one_album"
+        if match != "none":
+            matched_count += 1
+
+        entry: dict[str, Any] = {
+            "barcode": raw,
+            "match": match,
+            "count": len(albums_out),
+            "albums": albums_out,
+        }
+        if fallback_used:
+            entry["barcode_fallback"] = fallback_used
+        results.append(entry)
+
+    return {"count": len(results), "matched": matched_count, "results": results}
+
+
 @app.get("/v1/albums/{album_id}", tags=["Albums"], summary='Get an album',
-          description='One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.')
-def album(album_id: str) -> dict[str, Any]:
+          description='One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nPass `include=tracklist` to embed the main vinyl pressing tracklist in the same response without a second round-trip.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.')
+def album(
+    album_id: str,
+    include: list[str] = Query([], description="optional expansions, e.g. 'tracklist'"),
+) -> dict[str, Any]:
+    includes = {p.strip().lower() for item in include for p in item.split(",") if p.strip()}
+    want_tracklist = "tracklist" in includes
     with _conn() as conn:
         a = conn.execute(f"select {ALBUM_COLS} from catalog.album a where a.id = %s", (album_id,)).fetchone()
         if not a:
@@ -515,7 +806,13 @@ def album(album_id: str) -> dict[str, Any]:
         links = conn.execute(
             """select album_link, count(*) as n, min(album_confidence) as confidence, min(album_reason) as reason
                  from catalog.pressing where album_id = %s group by 1 order by 2 desc""", (album_id,)).fetchall()
-    return {
+        tracks: list[dict] = []
+        if want_tracklist and main_id:
+            tracks = conn.execute(
+                "select side_pos, title, duration from discogs.release_track where release_id = %s order by position",
+                (main_id,),
+            ).fetchall()
+    out: dict[str, Any] = {
         **_album_card(a),
         "kind": a["kind"],
         "styles": a["styles"], "wikidata_genres": a["wikidata_genres"],
@@ -532,10 +829,14 @@ def album(album_id: str) -> dict[str, Any]:
                         "example_reason": l["reason"]} for l in links],
         "pressings": f"/v1/albums/{album_id}/pressings",
     }
+    if want_tracklist:
+        out["tracklist_release_id"] = main_id
+        out["tracklist"] = [{"position": t["side_pos"], "title": t["title"], "duration": t["duration"]} for t in tracks]
+    return out
 
 
 @app.get("/v1/albums/{album_id}/pressings", tags=["Albums"], summary="List an album's pressings",
-          description='The album\'s vinyl pressings, filtered by any combination of country, year, label, format, plant and catalog number. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most ("Which country does the back say?").')
+          description='The album\'s vinyl pressings, filtered by any combination of country, year, label, format, plant, catalog number, and matrix/runout etching. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most ("Which country does the back say?").')
 def album_pressings(
     album_id: str,
     country: str | None = None,
@@ -544,40 +845,51 @@ def album_pressings(
     format: list[str] = Query([], description="format descriptions that must all apply, e.g. LP, Reissue"),
     plant: str | None = Query(None, description="pressing plant, as listed in the plant facet"),
     catno: str | None = None,
+    runout: str | None = Query(None, description="any fragment of a matrix / runout etching (min 2 alphanumeric chars)"),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     """Pressings of one album, with facet counts over the filtered set.
 
     Facets are what an app needs to let someone narrow down (by country, year, label,
-    format and plant). Which question to ask next is up to the app.
+    format, plant, catno and runout). Which question to ask next is up to the app.
     """
-    where, params = ["album_id = %(album)s"], {"album": album_id}
+    where, params = ["p.album_id = %(album)s"], {"album": album_id}
     if country:
-        where.append("country = %(country)s"); params["country"] = country
+        where.append("p.country = %(country)s"); params["country"] = country
     if year:
-        where.append("year = %(year)s"); params["year"] = year
+        where.append("p.year = %(year)s"); params["year"] = year
     if label:
-        where.append("%(label)s = any(labels)"); params["label"] = label
+        where.append("%(label)s = any(p.labels)"); params["label"] = label
     if format:
-        where.append("descriptions @> %(format)s"); params["format"] = format
+        where.append("p.descriptions @> %(format)s"); params["format"] = format
     if plant:
-        where.append("%(plant)s = any(plants)"); params["plant"] = plant
+        where.append("%(plant)s = any(p.plants)"); params["plant"] = plant
     if catno:
-        where.append("exists (select 1 from unnest(catnos) c where upper(regexp_replace(c, '[^[:alnum:]]', '', 'g')) = %(catno)s)")
+        where.append("exists (select 1 from unnest(p.catnos) c where upper(regexp_replace(c, '[^[:alnum:]]', '', 'g')) = %(catno)s)")
         params["catno"] = norm_code(catno)
+    if runout:
+        rq = norm_code(runout)
+        if len(rq) < 2:
+            raise HTTPException(422, "runout must have at least 2 letters or digits")
+        where.append(
+            "exists (select 1 from discogs.release_identifier ri "
+            "where ri.release_id = p.release_id and ri.type = 'Matrix / Runout' "
+            "and ri.value_normalized like '%%' || %(runout)s || '%%')"
+        )
+        params["runout"] = rq
     filt = " and ".join(where)
 
     with _conn() as conn:
         if not conn.execute("select 1 from catalog.album where id = %s", (album_id,)).fetchone():
             raise HTTPException(404, f"no album {album_id}")
-        total = conn.execute(f"select count(*) as n from catalog.pressing where {filt}", params).fetchone()["n"]
+        total = conn.execute(f"select count(*) as n from catalog.pressing p where {filt}", params).fetchone()["n"]
         facets: dict[str, list[dict]] = {}
         for name, col in FACETS.items():
-            value = f"unnest({col})" if col in ("labels", "descriptions", "plants") else col
+            value = f"unnest(p.{col})" if col in ("labels", "descriptions", "plants") else f"p.{col}"
             rows = conn.execute(  # count pressings, not values: a pressing can list a label twice
                 f"""select v as value, count(distinct release_id) as n
-                      from (select release_id, {value} as v from catalog.pressing where {filt}) s
+                      from (select p.release_id, {value} as v from catalog.pressing p where {filt}) s
                      where v is not null group by v order by n desc, v limit 30""", params).fetchall()
             facets[name] = [{"value": r["value"], "count": r["n"]} for r in rows]
         rows = conn.execute(
@@ -589,7 +901,7 @@ def album_pressings(
     return {
         "album": album_id,
         "filters": {k: v for k, v in dict(country=country, year=year, label=label, format=format or None,
-                                           plant=plant, catno=catno).items() if v},
+                                           plant=plant, catno=catno, runout=runout).items() if v},
         "total": total, "limit": limit, "offset": offset,
         "facets": facets,
         "pressings": [_pressing_row(r) for r in rows],
