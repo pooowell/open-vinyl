@@ -12,7 +12,7 @@
           "Albums"
         ],
         "summary": "Find albums",
-        "description": "Find albums by text (`q`), by `barcode`, or by `isrc` (1–50 comma-separated 12-character recording ISRCs). All three return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
+        "description": "Find albums by text (`q`), by `barcode`, by `isrc` (1–50 comma-separated 12-character recording ISRCs), or by `spotify_id` (1–50 comma-separated 22-character Spotify album IDs via MusicBrainz CC0 URL links). All four return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nWith `spotify_id`, returns each requested Spotify album ID alongside matching vinyl `albums` from MusicBrainz CC0 URL relationships.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
         "operationId": "albums_v1_albums_get",
         "parameters": [
           {
@@ -69,6 +69,24 @@
               "title": "Isrc"
             },
             "description": "1 to 50 comma-separated ISRCs (e.g. USUM71502498)"
+          },
+          {
+            "name": "spotify_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 to 50 comma-separated 22-char Spotify album IDs or URLs",
+              "title": "Spotify Id"
+            },
+            "description": "1 to 50 comma-separated 22-char Spotify album IDs or URLs"
           },
           {
             "name": "limit",
@@ -175,13 +193,211 @@
         }
       }
     },
+    "/v1/albums/discover": {
+      "get": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Discover vinyl albums",
+        "description": "Browse the vinyl catalog without a search string. Sort by `popular` (most vinyl pressings in the catalog) or `recent` (newest release years first), optionally filtered by `genre`, `style`, `year_min`, `year_max`, and `has_cover` (verified Cover Art Archive front cover). CDN-cacheable and backed by partial indexes.",
+        "operationId": "discover_albums_v1_albums_discover_get",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "popular",
+                "recent"
+              ],
+              "type": "string",
+              "description": "popular (most vinyl pressings) or recent (newest releases)",
+              "default": "popular",
+              "title": "Sort"
+            },
+            "description": "popular (most vinyl pressings) or recent (newest releases)"
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "filter by Discogs genre(s), e.g. Jazz, Electronic (matches any)",
+              "default": [],
+              "title": "Genre"
+            },
+            "description": "filter by Discogs genre(s), e.g. Jazz, Electronic (matches any)"
+          },
+          {
+            "name": "style",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "filter by Discogs style(s), e.g. Hard Bop, Shoegaze (matches any)",
+              "default": [],
+              "title": "Style"
+            },
+            "description": "filter by Discogs style(s), e.g. Hard Bop, Shoegaze (matches any)"
+          },
+          {
+            "name": "year_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year Min"
+            }
+          },
+          {
+            "name": "year_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year Max"
+            }
+          },
+          {
+            "name": "has_cover",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "require a verified Cover Art Archive front cover",
+              "default": true,
+              "title": "Has Cover"
+            },
+            "description": "require a verified Cover Art Archive front cover"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Discover Albums V1 Albums Discover Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/barcodes/batch": {
+      "post": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Batch look up barcodes (pressing-aware)",
+        "description": "Resolve 1 to 100 UPC/EAN barcodes in a single request and one set-based database pass. Returns per-barcode `match` specificity (`one_pressing`, `one_album`, `several_albums`, `none`), 1980s WEA 11/12-digit check-digit fallback metadata, and (when `include_pressings=true`) the matched pressings per album—designed for rapid multi-sleeve scanning and unknown-barcode rechecks without burning rate-limit tokens.",
+        "operationId": "batch_barcodes_v1_barcodes_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BarcodeBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Batch Barcodes V1 Barcodes Batch Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/albums/{album_id}": {
       "get": {
         "tags": [
           "Albums"
         ],
         "summary": "Get an album",
-        "description": "One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.",
+        "description": "One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nPass `include=tracklist` to embed the main vinyl pressing tracklist in the same response without a second round-trip.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.",
         "operationId": "album_v1_albums__album_id__get",
         "parameters": [
           {
@@ -192,6 +408,21 @@
               "type": "string",
               "title": "Album Id"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "optional expansions, e.g. 'tracklist'",
+              "default": [],
+              "title": "Include"
+            },
+            "description": "optional expansions, e.g. 'tracklist'"
           }
         ],
         "responses": {
@@ -226,7 +457,7 @@
           "Albums"
         ],
         "summary": "List an album's pressings",
-        "description": "The album's vinyl pressings, filtered by any combination of country, year, label, format, plant and catalog number. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most (\"Which country does the back say?\").",
+        "description": "The album's vinyl pressings, filtered by any combination of country, year, label, format, plant, catalog number, and matrix/runout etching. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most (\"Which country does the back say?\").",
         "operationId": "album_pressings_v1_albums__album_id__pressings_get",
         "parameters": [
           {
@@ -336,6 +567,24 @@
               ],
               "title": "Catno"
             }
+          },
+          {
+            "name": "runout",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "any fragment of a matrix / runout etching (min 2 alphanumeric chars)",
+              "title": "Runout"
+            },
+            "description": "any fragment of a matrix / runout etching (min 2 alphanumeric chars)"
           },
           {
             "name": "limit",
@@ -843,6 +1092,31 @@
   },
   "components": {
     "schemas": {
+      "BarcodeBatchRequest": {
+        "properties": {
+          "barcodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Barcodes",
+            "description": "1 to 100 UPC/EAN barcodes"
+          },
+          "include_pressings": {
+            "type": "boolean",
+            "title": "Include Pressings",
+            "description": "include matched pressing items per album (same contract as GET /v1/albums?barcode=)",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "barcodes"
+        ],
+        "title": "BarcodeBatchRequest"
+      },
       "Body_identify_v1_identify_post": {
         "properties": {
           "photo": {
