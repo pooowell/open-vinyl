@@ -255,6 +255,29 @@ update catalog.album a set mb_release_group = k.gid, mb_release_group_source = '
            and (al.year is null or mf.yr is null or abs(al.year - mf.yr) <= 2)) k
  where a.id = k.id and a.mb_release_group is null;
 
+-- Release type classification ('album' | 'single' | 'ep' | 'other'):
+-- Prefer MusicBrainz release_group.type (1=Album, 2=Single, 3=EP), with Discogs main pressing
+-- format descriptions as a tie-breaker/fallback when MusicBrainz type is missing or ambiguous.
+update catalog.album a
+   set release_type = coalesce(
+         case
+           when rg.type = 2 then 'single'
+           when rg.type = 3 then 'ep'
+           when rg.type = 1 and p.descriptions && ARRAY['Single', 'Maxi-Single', '7"']
+                and not (coalesce(p.descriptions, '{}') && ARRAY['Album', 'LP']) then 'single'
+           when rg.type = 1 then 'album'
+           when p.descriptions && ARRAY['Album', 'LP'] then 'album'
+           when p.descriptions && ARRAY['EP', 'Mini-Album'] then 'ep'
+           when p.descriptions && ARRAY['Single', 'Maxi-Single', '7"', '12"', '10"'] then 'single'
+           else 'other'
+         end,
+         'other'
+       )
+  from catalog.album al
+  left join musicbrainz.release_group rg on rg.gid = al.mb_release_group
+  left join catalog.pressing p on p.release_id = al.main_release_id
+ where a.id = al.id;
+
 -- Strict Option A pressing-level MusicBrainz linking (vinyl MB releases inside linked release_groups)
 create temp table mb_vinyl_rel on commit drop as
 select r.id as mb_id,

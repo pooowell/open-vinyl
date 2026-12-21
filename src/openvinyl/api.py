@@ -259,7 +259,7 @@ def _caa_rg(rg_gid: Any, size: int = 500) -> str | None:
 
 # --------------------------------------------------------------------------- albums
 
-ALBUM_COLS = """a.id, a.kind, a.title, a.artist, a.year, a.vinyl_versions, a.genres, a.styles, a.wikidata_genres,
+ALBUM_COLS = """a.id, a.kind, a.release_type, a.title, a.artist, a.year, a.vinyl_versions, a.genres, a.styles, a.wikidata_genres,
                 a.discogs_master_id, a.main_release_id, a.mb_release_group, a.mb_release_group_source,
                 a.wikidata_qid, a.enwiki_url, a.cover_mb_release, a.cover_image_id"""
 
@@ -269,6 +269,7 @@ def _album_card(a: dict, **extra: Any) -> dict:
     cover_lg = _caa(a.get("cover_mb_release"), a.get("cover_image_id"), 1200) or _caa_rg(a.get("mb_release_group"), 1200)
     return {
         "id": a["id"], "artist": _clean_artist(a["artist"]), "title": a["title"], "year": a["year"],
+        "release_type": a.get("release_type") or "other",
         "vinyl_versions": a["vinyl_versions"],
         "cover": cover,
         "cover_lg": cover_lg,
@@ -555,18 +556,23 @@ def match_albums(
     return {"count": len(results), "results": results}
 
 
+VALID_RELEASE_TYPES = frozenset({"album", "single", "ep", "other"})
+
+
 @app.get(
     "/v1/albums/discover",
     tags=["Albums"],
     summary="Discover vinyl albums",
     description=(
         "Browse the vinyl catalog without a search string. Sort by `popular` (most vinyl pressings in the catalog) "
-        "or `recent` (newest release years first), optionally filtered by `genre`, `style`, `year_min`, `year_max`, "
-        "and `has_cover` (verified Cover Art Archive front cover). CDN-cacheable and backed by partial indexes."
+        "or `recent` (newest release years first), optionally filtered by `type` (`album`, `single`, `ep`, `other`), "
+        "`genre`, `style`, `year_min`, `year_max`, and `has_cover` (verified Cover Art Archive front cover). "
+        "CDN-cacheable and backed by partial indexes."
     ),
 )
 def discover_albums(
     sort: Literal["popular", "recent"] = Query("popular", description="popular (most vinyl pressings) or recent (newest releases)"),
+    type: list[str] = Query([], description="filter by release type(s): album, single, ep, other (matches any)"),
     genre: list[str] = Query([], description="filter by Discogs genre(s), e.g. Jazz, Electronic (matches any)"),
     style: list[str] = Query([], description="filter by Discogs style(s), e.g. Hard Bop, Shoegaze (matches any)"),
     year_min: int | None = Query(None, ge=1880, le=2100),
@@ -575,9 +581,15 @@ def discover_albums(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0, le=5000),
 ) -> dict[str, Any]:
-    """Browse vinyl albums by catalog popularity, recency, genre, style, and release-year range."""
+    """Browse vinyl albums by catalog popularity, recency, release type, genre, style, and release-year range."""
     if year_min is not None and year_max is not None and year_min > year_max:
         raise HTTPException(422, "year_min cannot be greater than year_max")
+
+    clean_types = [p.strip().lower() for item in type for p in item.split(",") if p.strip()]
+    invalid_types = [t for t in clean_types if t not in VALID_RELEASE_TYPES]
+    if invalid_types:
+        raise HTTPException(422, f"invalid type(s): {', '.join(invalid_types)}; expected album, single, ep, or other")
+    clean_types = list(dict.fromkeys(clean_types))
 
     clean_genres = [p.strip() for item in genre for p in item.split(",") if p.strip()][:10]
     clean_styles = [p.strip() for item in style for p in item.split(",") if p.strip()][:10]
@@ -586,6 +598,12 @@ def discover_albums(
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if has_cover:
         where.append("a.cover_image_id is not null")
+    if len(clean_types) == 1:
+        where.append("a.release_type = %(release_type)s")
+        params["release_type"] = clean_types[0]
+    elif len(clean_types) > 1:
+        where.append("a.release_type = any(%(release_types)s::text[])")
+        params["release_types"] = clean_types
     if sort == "recent":
         where.append("a.year is not null")
         where.append("a.year <= extract(year from now())::int + 1")
@@ -620,6 +638,7 @@ def discover_albums(
     applied_filters = {
         k: v
         for k, v in dict(
+            type=clean_types or None,
             genre=clean_genres or None,
             style=clean_styles or None,
             year_min=year_min,
@@ -806,6 +825,12 @@ def album(
         links = conn.execute(
             """select album_link, count(*) as n, min(album_confidence) as confidence, min(album_reason) as reason
                  from catalog.pressing where album_id = %s group by 1 order by 2 desc""", (album_id,)).fetchall()
+        sp_row = conn.execute(
+            """select spotify_id from catalog.album_spotify_id
+                where album_id = %s
+                order by (source = 'release_group_url') desc, spotify_id
+                limit 1""", (album_id,)).fetchone()
+        spotify_id = sp_row["spotify_id"] if sp_row else None
         tracks: list[dict] = []
         if want_tracklist and main_id:
             tracks = conn.execute(
@@ -818,11 +843,13 @@ def album(
         "styles": a["styles"], "wikidata_genres": a["wikidata_genres"],
         "main_release": main_id and f"/v1/pressings/{main_id}",
         "ids": {"discogs_master": a["discogs_master_id"], "musicbrainz_release_group": a["mb_release_group"] and str(a["mb_release_group"]),
-                "musicbrainz_release_group_source": a["mb_release_group_source"], "wikidata": a["wikidata_qid"]},
+                "musicbrainz_release_group_source": a["mb_release_group_source"], "wikidata": a["wikidata_qid"],
+                "spotify": spotify_id},
         "links": {
             "discogs": a["discogs_master_id"] and f"https://www.discogs.com/master/{a['discogs_master_id']}",
             "musicbrainz": a["mb_release_group"] and f"https://musicbrainz.org/release-group/{a['mb_release_group']}",
             "wikipedia": a["enwiki_url"],
+            "spotify": spotify_id and f"https://open.spotify.com/album/{spotify_id}",
         },
         # How the pressings were attached to this album: by Discogs, or by our grouping rules.
         "membership": [{"link": l["album_link"], "pressings": l["n"], "confidence": l["confidence"],
