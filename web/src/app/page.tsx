@@ -87,13 +87,38 @@ export default function Home() {
       </Section>
 
       <Section eyebrow="Use cases" title="What you can build with it.">
-        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
-          {USES.map((u) => (
-            <div key={u.title} className="grid content-start gap-2 bg-surface p-6">
-              <h3 className="text-sm font-medium text-foreground sm:text-base">{u.title}</h3>
-              <p className="text-sm leading-relaxed text-secondary">{u.line}</p>
+        <div className="grid min-w-0 gap-4">
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+            {USES.map((u) => (
+              <div key={u.title} className="grid content-start gap-2 bg-surface p-6">
+                <h3 className="text-sm font-medium text-foreground sm:text-base">{u.title}</h3>
+                <p className="text-sm leading-relaxed text-secondary">{u.line}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid min-w-0 justify-items-start gap-4 rounded-2xl border border-line bg-surface p-6 sm:p-7">
+            <div className="grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="text-sm font-medium text-foreground sm:text-base">
+                  Need higher limits or building at scale?
+                </h3>
+                <span className="rounded-full border border-line bg-background px-2.5 py-0.5 font-mono text-[11px] text-secondary">
+                  free tier · 30/min · 5,000/day
+                </span>
+              </div>
+              <p className="max-w-2xl text-sm leading-relaxed text-secondary">
+                Anonymous access works out of the box. For production apps, higher rate limits, or partnerships, reach
+                out with what you&apos;re building.
+              </p>
             </div>
-          ))}
+            <a
+              href="mailto:hello@openvinyl.dev?subject=API%20key%20%2F%20partnership"
+              className="btn-ghost"
+            >
+              hello@openvinyl.dev <span aria-hidden="true" className="text-secondary">→</span>
+            </a>
+          </div>
         </div>
       </Section>
 
