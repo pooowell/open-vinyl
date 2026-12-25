@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Terms and data license",
+  title: "terms",
   description: "What you can do with Open Vinyl data (anything: it's CC0), how to use the API fairly, and what we keep.",
   alternates: { canonical: "/terms" },
 };

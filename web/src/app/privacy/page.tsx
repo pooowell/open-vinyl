@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Privacy",
+  title: "privacy",
   description: "What Open Vinyl collects (very little), why, and how to have it removed.",
   alternates: { canonical: "/privacy" },
 };

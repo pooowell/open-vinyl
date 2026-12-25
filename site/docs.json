@@ -1,7 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "Open Vinyl",
+  "name": "open vinyl docs",
   "description": "The open API for vinyl records. 8.1 million pressings, by barcode, catalog number or artist, over REST, CLI or MCP.",
   "colors": {
     "primary": "#f5f5f5",

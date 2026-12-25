@@ -13,13 +13,13 @@ const grenzeGotisch = Grenze_Gotisch({
   weight: ["600", "700", "800"],
 });
 
-const SITE_TITLE = "Open Vinyl — Free Vinyl Record API & Barcode Lookup";
+const SITE_TITLE = "open vinyl — vinyl record api";
 const SITE_DESCRIPTION =
   "Free vinyl record API. Look up any vinyl record by barcode, catalog number, ISRC, or artist across 8.1 million pressings. REST, MCP server for AI agents, and a CLI.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://openvinyl.dev"),
-  title: { default: SITE_TITLE, template: "%s · Open Vinyl" },
+  title: { default: SITE_TITLE, template: "%s · open vinyl" },
   description: SITE_DESCRIPTION,
   keywords: [
     "vinyl record api",
