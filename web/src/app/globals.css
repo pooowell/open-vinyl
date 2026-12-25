@@ -1,115 +1,77 @@
 @import "tailwindcss";
 
-/* openvinyl.dev: near-black with soft monochrome glows and grain, white as the only accent,
-   hairline panels, pill buttons, big tight sans headlines. Dark only, by design. */
+/* openvinyl.dev: strict monochrome — 1:1 parity with cr8d.
+   Matte black and chalk white; album cover artwork supplies the only color. */
 :root {
-  --bg: #050506;
-  --surface: #0b0b0d;
-  --sunken: #131316;
-  --ink: #ededed;
-  --muted: #a3a3a3;
+  --background: #0b0b0b;
+  --surface: #111111;
+  --raised: #191919;
+  --foreground: #f5f5f5;
+  --secondary: #a1a1a1;
   --faint: #737373;
-  --line: #1d1d21;
-  --accent: #ededed;
-  --accent-ink: #000000;
-  --good: #7ed69c;
-  --warn: #f2c27a;
-  --code-bg: #0a0a0a;
-  --code-ink: #d4d4d4;
+  --line: #292929;
   color-scheme: dark;
 }
 
 @theme inline {
-  --color-bg: var(--bg);
+  --color-background: var(--background);
   --color-surface: var(--surface);
-  --color-sunken: var(--sunken);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
+  --color-raised: var(--raised);
+  --color-foreground: var(--foreground);
+  --color-secondary: var(--secondary);
   --color-faint: var(--faint);
   --color-line: var(--line);
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
-  --color-good: var(--good);
-  --color-warn: var(--warn);
-  --color-code: var(--code-bg);
-  --color-code-ink: var(--code-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-cr8d: var(--font-grenze-gotisch);
 }
 
-/* Scale the whole page with very wide screens: everything is sized in rem, so the root size drives it.
-   16px up to ~1440px wide, growing to 22px on very wide displays; phones stay at 16px. */
-html { font-size: clamp(16px, calc(0.5vw + 9px), 22px); }
-
-/* Lenis smooth scrolling (see smooth-scroll.tsx). */
-html.lenis, html.lenis body { height: auto; }
-.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: clip; }
-
-/* One-line commands: scroll sideways inside their box instead of wrapping (no visible scrollbar). */
-@utility one-line { white-space: pre; overflow-x: auto; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
-
-body { background: var(--bg); color: var(--ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
-::selection { background: #ededed; color: #000; }
-:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
-button:disabled { opacity: 0.5; cursor: wait; }
-
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition; }
-@utility btn-primary { @apply btn bg-white text-black shadow-[0_0_28px_rgba(255,255,255,0.18)] hover:shadow-[0_0_36px_rgba(255,255,255,0.32)]; }
-@utility btn-ghost { @apply btn border border-white/10 bg-white/[0.04] text-ink hover:bg-white/[0.09]; }
-@utility panel { @apply rounded-2xl border border-white/[0.08] bg-[#09090b]/90; }
-@utility headline { @apply font-medium leading-[1.02] tracking-[-0.04em] text-ink; }
-@utility fade-text { @apply bg-gradient-to-b from-white via-neutral-300 to-neutral-600 bg-clip-text text-transparent; }
-@utility input { @apply w-full rounded-md border border-line bg-surface px-3 py-2.5 font-mono text-sm text-ink placeholder:text-faint focus:border-faint focus:outline-none; }
-@utility eyebrow { @apply font-mono text-[0.6875rem] uppercase tracking-[0.22em] text-faint; }
-@utility arrow-link { @apply font-mono text-sm text-ink transition [text-shadow:0_0_14px_rgba(255,255,255,0.35)] hover:[text-shadow:0_0_18px_rgba(255,255,255,0.7)]; }
-@utility card { @apply rounded-xl border border-white/10 bg-black/40; }
-
-/* Spotlight: a scan line sweeping a barcode. */
-@keyframes scan { 0%, 100% { top: 18%; } 50% { top: 78%; } }
-.scan-line { animation: scan 2.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .scan-line { animation: none; top: 50%; } }
-
-@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
-/* Page atmosphere: soft monochrome glows and a fine grain, fixed behind everything. */
-.backdrop { position: fixed; inset: 0; z-index: -20; pointer-events: none;
-  background:
-    radial-gradient(48rem 32rem at 12% -6%, rgba(255,255,255,0.045), transparent 70%),
-    radial-gradient(40rem 36rem at 92% 30%, rgba(200,205,220,0.03), transparent 70%),
-    radial-gradient(44rem 30rem at 30% 105%, rgba(255,255,255,0.025), transparent 70%); }
-.backdrop::after { content: ""; position: absolute; inset: 0; opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-
-/* Two records framing the hero (hero-records.tsx). Black lacquer with fine grooves and a few track
-   gaps, a light streak across it, a thin bright rim, and a white label with the spindle hole. */
-.hero-records { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.hero-record { position: absolute; top: 50%; width: min(38vw, 42rem); aspect-ratio: 1; border-radius: 9999px; }
-.hero-record__disc { position: absolute; inset: 0; border-radius: 9999px; will-change: transform;
-  animation: hero-spin 14s linear infinite;
-  background:
-    conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.16) 18deg, transparent 42deg,
-                   transparent 180deg, rgba(255,255,255,0.12) 198deg, transparent 222deg),
-    repeating-radial-gradient(circle, transparent 0 46.5%, rgba(255,255,255,0.08) 46.5% 47%, transparent 47% 55%,
-                              rgba(255,255,255,0.07) 55% 55.4%, transparent 55.4% 63%, rgba(255,255,255,0.07) 63% 63.4%, transparent 63.4%),
-    repeating-radial-gradient(circle, #070707 0 2px, #0b0b0b 2px 4px),
-    #070707;
-  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.10), 0 30px 80px -20px rgba(0,0,0,0.8); }
-.hero-record--right .hero-record__disc { animation-duration: 17s; }
-@keyframes hero-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .hero-record__disc { animation: none; } }
-.hero-record--left { left: 0; transform: translate(-46%, -50%); }
-.hero-record--right { right: 0; transform: translate(46%, -50%); }
-.hero-record__label { position: absolute; inset: 34%; border-radius: 9999px; background: #f1efea;
-  box-shadow: 0 0 0 3px #050505; }
-.hero-record__label::after { content: ""; position: absolute; inset: 47%; border-radius: 9999px; background: #050505; }
-/* Phones: the bottom half of one record hangs from the top of the hero, above the headline. */
-@media (max-width: 767px) {
-  .hero-record { width: 84vw; top: 0; }
-  .hero-record--left { display: none; }
-  .hero-record--right { right: auto; left: 50%; transform: translate(-50%, -50%); }
+html {
+  background: var(--background);
 }
 
-/* Typing caret in the search demo. */
-@keyframes caret { 50% { opacity: 0; } }
-.caret { animation: caret 1s steps(1) infinite; }
-@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #f5f5f5;
+  color: #0b0b0b;
+}
+
+:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* One-line commands: scroll sideways inside their box instead of wrapping. */
+@utility one-line {
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium transition-colors;
+}
+@utility btn-primary {
+  @apply btn bg-foreground text-background font-semibold hover:opacity-90;
+}
+@utility btn-ghost {
+  @apply btn border border-line bg-surface text-foreground hover:bg-raised;
+}
+@utility panel {
+  @apply rounded-2xl border border-line bg-surface;
+}
+@utility headline {
+  @apply font-medium leading-[1.06] tracking-[-0.035em] text-foreground;
+}
+@utility eyebrow {
+  @apply font-mono text-xs uppercase tracking-[0.2em] text-secondary;
+}

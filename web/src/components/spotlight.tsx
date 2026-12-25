@@ -1,21 +1,59 @@
-import Image from "next/image";
 import { ExternalIcon } from "./external-icon";
-import { Reveal } from "./reveal";
 
-const VD = "https://vd.openvinyl.dev";
+const CR8D_URL = "https://cr8d.app";
 
-/** Spotlight: Vinyl Destination, an app built on the Open Vinyl API like any other client. */
+/** Official cr8d 2x2 brick mark (no white outer border, matching vinyl-destination/DESIGN.md). */
+function Cr8dMark({ className = "h-12 w-12" }: { className?: string }) {
+  return (
+    <svg viewBox="14 12 36 36" fill="none" aria-hidden="true" className={className}>
+      <rect x="15" y="13" width="34" height="34" rx="3.5" fill="#0b0b0b" />
+      <rect x="17" y="15" width="14" height="14" rx="1.5" fill="#f5f5f5" />
+      <path
+        d="M27.2 18h-2.8a4.1 4.1 0 0 0 0 8.2h2.8"
+        stroke="#0b0b0b"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="33" y="15" width="14" height="14" rx="1.5" fill="#111113" />
+      <path
+        d="M37 26.2V18h4.2a2.1 2.1 0 0 1 0 4.2H37m3.2 0 2.8 4"
+        stroke="#f5f5f5"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="17" y="31" width="14" height="14" rx="1.5" fill="#111113" />
+      <rect x="21" y="33.8" width="6" height="3.8" rx="1.6" stroke="#f5f5f5" strokeWidth="2" />
+      <rect x="20.6" y="37.8" width="6.8" height="4.4" rx="1.8" stroke="#f5f5f5" strokeWidth="2" />
+      <rect x="33" y="31" width="14" height="14" rx="1.5" fill="#f5f5f5" />
+      <path
+        d="M37 34v8.2h3.4a4.1 4.1 0 0 0 0-8.2H37Z"
+        stroke="#0b0b0b"
+        strokeWidth="2.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Spotlight: cr8d, a consumer vinyl collection app built on the Open Vinyl API. */
 export function Spotlight() {
   return (
-    <Reveal className="panel grid justify-items-center gap-6 p-8 text-center sm:p-12">
-      <h3>
-        <Image src="/vinyl-destination-logo.png" alt="Vinyl Destination" width={1460} height={844}
-               className="h-24 w-auto sm:h-28" />
-      </h3>
-      <p className="max-w-md text-lg text-muted">Scan your records, keep your collection, and compare it with friends.</p>
-      <a href={VD} target="_blank" rel="noopener" className="btn-primary">
-        Open Vinyl Destination <ExternalIcon className="h-3.5 w-3.5" />
+    <div className="panel grid justify-items-center gap-5 p-8 text-center sm:p-12">
+      <div className="flex items-center gap-3.5">
+        <Cr8dMark className="h-12 w-12 shrink-0 sm:h-14 sm:w-14" />
+        <span className="font-cr8d -translate-y-[3px] text-5xl font-bold leading-none text-foreground sm:text-6xl">
+          cr8d
+        </span>
+      </div>
+      <p className="max-w-md text-sm leading-relaxed text-secondary sm:text-base">
+        <span className="block text-foreground/90">share what you spin.</span>
+        <span className="block">a vinyl record collection app.</span>
+      </p>
+      <a href={CR8D_URL} target="_blank" rel="noopener noreferrer" className="btn-primary mt-1">
+        Open cr8d <ExternalIcon className="h-3.5 w-3.5" />
       </a>
-    </Reveal>
+    </div>
   );
 }
