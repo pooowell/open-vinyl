@@ -73,12 +73,13 @@ def build(api: Any) -> MCPServer:
         return call(api.albums, q=query, barcode=None, isrc=None, spotify_id=None, limit=min(limit, 50))
 
     @server.tool(title="Discover vinyl albums")
-    def discover_albums(sort: str = "popular", genre: list[str] | None = None, style: list[str] | None = None,
+    def discover_albums(sort: str = "popular", type: list[str] | None = None,
+                        genre: list[str] | None = None, style: list[str] | None = None,
                         year_min: int | None = None, year_max: int | None = None,
                         has_cover: bool = True, limit: int = 20, offset: int = 0) -> dict[str, Any]:
-        """Browse vinyl albums by catalog popularity (`popular`) or release recency (`recent`), optionally filtered by genre, style, and years."""
+        """Browse vinyl albums by catalog popularity (`popular`) or release recency (`recent`), optionally filtered by release type (`album`, `single`, `ep`, `other`), genre, style, and years."""
         return call(api.discover_albums, sort="recent" if sort == "recent" else "popular",
-                    genre=genre or [], style=style or [], year_min=year_min, year_max=year_max,
+                    type=type or [], genre=genre or [], style=style or [], year_min=year_min, year_max=year_max,
                     has_cover=has_cover, limit=max(1, min(limit, 100)), offset=max(0, offset))
 
     @server.tool(title="Batch match albums")

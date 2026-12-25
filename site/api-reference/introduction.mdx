@@ -47,6 +47,7 @@ The per-minute limit refills evenly, so short bursts are fine; the daily limit r
 - **IDs.** Albums are `m…`, `g…` or `r…` (see [Albums and pressings](/concepts/albums-and-pressings)). Pressings use the Discogs release ID.
 - **Codes as printed.** Barcodes, ISRCs, catalog numbers and runouts can be sent with spaces, dashes or mixed case. 1980s WEA 11/12-digit check-digit barcode variants are matched automatically as a fallback.
 - **Retina covers.** Album cards include `cover` (`500px`) and `cover_lg` (`1200px`) Cover Art Archive links whenever available.
+- **Release types & links.** Every album carries `release_type` (`album`, `single`, `ep`, or `other`) and `GET /v1/albums/{id}` includes direct `links.spotify` when MusicBrainz links a Spotify album URL. Pass `include=tracklist` to embed the main vinyl pressing's tracklist in the same response.
 - **Album first.** Lookups return albums. Pressings are included where they matched, and can be ignored.
 - **Provenance.** Values carry their source. Derived values carry their rule and confidence.
 
@@ -54,7 +55,7 @@ The per-minute limit refills evenly, so short bursts are fine; the daily limit r
 
 | Status | Meaning |
 |---|---|
-| `400` | A required input is missing, e.g. none of `q`, `barcode` or `isrc` |
+| `400` | A required input is missing, e.g. none of `q`, `barcode`, `isrc`, or `spotify_id` |
 | `401` | A key was sent but is invalid or revoked |
 | `404` | The album, pressing or submission doesn't exist |
 | `422` | An input is malformed, e.g. a barcode without 8–14 digits or an invalid ISRC |

@@ -29,8 +29,26 @@ curl "https://api.openvinyl.dev/v1/albums?q=radiohead%20amnesiac"
 curl "https://api.openvinyl.dev/v1/albums?isrc=USUM71502498,USLIC0601867"
 ```
 
+```bash Spotify album IDs (up to 50)
+curl "https://api.openvinyl.dev/v1/albums?spotify_id=4LH4d3cOWNNsVw41Gqt2kv"
+```
+
+```bash Discover by genre, decade & type
+curl "https://api.openvinyl.dev/v1/albums/discover?sort=popular&type=album&genre=Jazz&year_min=1955&year_max=1969"
+```
+
 ```bash Batch match (up to 25)
 curl "https://api.openvinyl.dev/v1/albums/match?q=Tame+Impala+Currents&q=Fleetwood+Mac+Rumours&per_query=1"
+```
+
+```bash Batch barcodes (up to 100)
+curl -X POST "https://api.openvinyl.dev/v1/barcodes/batch" \
+  -H "Content-Type: application/json" \
+  -d '{"barcodes":["093624952176","889854626310"],"include_pressings":true}'
+```
+
+```bash Album + tracklist in one call
+curl "https://api.openvinyl.dev/v1/albums/m10362?include=tracklist"
 ```
 
 ```bash Runout etching

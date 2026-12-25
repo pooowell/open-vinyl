@@ -50,7 +50,7 @@ from openvinyl.keys import RateLimiter
 
 app = FastAPI(title="Open Vinyl API", version="0.2.0",
               description="Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), "
-                          "Wikidata (CC0) and Cover Art Archive links.")
+                          "and Cover Art Archive links.")
 
 
 @app.exception_handler(psycopg.OperationalError)
@@ -802,7 +802,7 @@ def batch_barcodes(req: BarcodeBatchRequest) -> dict[str, Any]:
 
 
 @app.get("/v1/albums/{album_id}", tags=["Albums"], summary='Get an album',
-          description='One album with its IDs in other catalogs (Discogs master, MusicBrainz release group, Wikidata), links, genres, cover, and how its pressings were grouped into it.\n\nPass `include=tracklist` to embed the main vinyl pressing tracklist in the same response without a second round-trip.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.')
+          description='One album with its `release_type` (`album`, `single`, `ep`, `other`), IDs in other catalogs (Discogs master, MusicBrainz release group, Spotify album ID), links (`links.spotify`), genres, retina covers (`cover` / `cover_lg`), and how its pressings were grouped into it.\n\nPass `include=tracklist` to embed the main vinyl pressing tracklist in the same response without a second round-trip.\n\nAlbum IDs: `m<id>` is a Discogs master, `g<id>` is a group Open Vinyl made from pressings with the same artist and title, `r<id>` is a release with only one version.')
 def album(
     album_id: str,
     include: list[str] = Query([], description="optional expansions, e.g. 'tracklist'"),

@@ -34,19 +34,23 @@ Each pressing records how it was linked, with a confidence. `GET /v1/albums/{id}
 
 "Various" and "Unknown Artist" releases are never grouped by title, since unrelated compilations share those names.
 
+## Release types
+
+Every album carries `release_type` (`album`, `single`, `ep`, or `other`), derived from its vinyl formats (e.g. LP vs 7"/12" single vs EP). Pass `type=album` on `GET /v1/albums/discover` to browse full-length LPs separately from singles and EPs.
+
 ## Links to other catalogs
 
-Albums carry IDs from other catalogs where a link exists:
+Albums carry IDs and links from other catalogs where a link exists:
 
-- **MusicBrainz release group**: from MusicBrainz's own Discogs links, then Wikidata, then member pressings. `musicbrainz_release_group_source` says which.
-- **Wikidata item** and **English Wikipedia** article.
-- **Cover**: a Cover Art Archive front cover from one of the album's MusicBrainz releases.
+- **MusicBrainz release group**: from MusicBrainz's Discogs URL relationships and linked member pressings. `musicbrainz_release_group_source` says which.
+- **Spotify album ID & URL**: bridged from MusicBrainz CC0 URL relationships (`ids.spotify`, `links.spotify`), also queryable directly via `GET /v1/albums?spotify_id=`.
+- **Cover**: verified Cover Art Archive front art (`cover` at `500px`, `cover_lg` at `1200px`) from the album's MusicBrainz release or release group.
 
 ```json
 "ids": {
   "discogs_master": 10362,
   "musicbrainz_release_group": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
   "musicbrainz_release_group_source": "musicbrainz",
-  "wikidata": "Q150901"
+  "spotify": "4LH4d3cOWNNsVw41Gqt2kv"
 }
 ```
