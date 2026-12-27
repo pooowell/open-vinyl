@@ -219,6 +219,8 @@ def test_admin_overview_and_key_management_endpoints(monkeypatch):
     now = datetime.now(timezone.utc)
 
     def handler(sql: str, params=None):
+        if params is None:
+            assert "%%" not in sql, f"unescaped %% in parameterless SQL: {sql}"
         s = " ".join(sql.lower().split())
         if "count(*) filter (where surface = 'rest')" in s:
             return _FakeResult(row={
@@ -275,6 +277,10 @@ def test_admin_overview_and_key_management_endpoints(monkeypatch):
     assert body["kpis"]["total_requests"] == 120
     assert body["kpis"]["p95_ms"] == 210
     assert body["health"]["catalog_stale"] is False
+
+    # 1h window query must use mod(...) without unescaped %% when executed without params
+    ov_1h = client.get("/v1/admin/overview?window=1h", headers=hdr)
+    assert ov_1h.status_code == 200
 
     # Invalid window -> 422
     assert client.get("/v1/admin/overview?window=999d", headers=hdr).status_code == 422

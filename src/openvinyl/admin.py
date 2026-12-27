@@ -169,7 +169,7 @@ def admin_overview(window: str = Query("24h")) -> dict[str, Any]:
 
         if window == "1h":
             series = conn.execute(
-                """select date_trunc('minute', ts) - (extract(minute from ts)::int %% 5) * interval '1 minute' as ts,
+                """select date_trunc('minute', ts) - mod(extract(minute from ts)::int, 5) * interval '1 minute' as ts,
                           count(*)::bigint as requests,
                           count(*) filter (where status_code between 400 and 499 and status_code <> 429)::bigint as status_4xx,
                           count(*) filter (where status_code = 429)::bigint as status_429,
