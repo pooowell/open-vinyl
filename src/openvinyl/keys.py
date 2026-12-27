@@ -59,6 +59,8 @@ class Decision:
     error: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
     caller: Caller | None = None
+    reason: str | None = None     # structured reason: invalid_key, revoked_key, key_required, rate_limit_minute, rate_limit_day
+    upstash_fallback: bool = False
 
 
 @dataclass
@@ -183,16 +185,19 @@ class RateLimiter:
 
     # ------------------------------------------------------------------ check
 
-    def check(self, key: str | None, client_ip: str) -> Decision:
+    def check(self, key: str | None, client_ip: str, *, record_usage: bool = True) -> Decision:
         if key:
             if not key.startswith(KEY_PREFIX):
-                return Decision(False, 401, "That isn't an Open Vinyl API key. Keys start with ov_live_.")
+                return Decision(False, 401, "That isn't an Open Vinyl API key. Keys start with ov_live_.",
+                                reason="invalid_key")
             caller = self._lookup(key)
             if caller is None:
-                return Decision(False, 401, "This API key is invalid or has been revoked.")
+                return Decision(False, 401, "This API key is invalid or has been revoked.",
+                                reason="revoked_key")
         elif self.require_keys:
             return Decision(False, 401, "An API key is required. Send it as 'Authorization: Bearer <key>'. "
-                                        "Get one at https://openvinyl.dev")
+                                        "Get one at https://openvinyl.dev",
+                            reason="key_required")
         else:
             caller = Caller("anonymous", f"ip:{client_ip}", None, "anonymous", ANON["per_minute"], ANON["per_day"])
 
@@ -201,10 +206,12 @@ class RateLimiter:
         reset_day = int((datetime.combine(now_wall.date() + timedelta(days=1), datetime.min.time(),
                                           tzinfo=timezone.utc)).timestamp())
 
+        upstash_fallback = False
         if (upstash := self._get_upstash()) is not None:
-            decision = self._check_upstash(upstash, caller, day, now_wall, reset_day)
+            decision = self._check_upstash(upstash, caller, day, now_wall, reset_day, record_usage=record_usage)
             if decision is not None:
                 return decision
+            upstash_fallback = True
 
         day_key = (caller.id, day)
         # Seed today's usage count from Postgres *outside* self._lock so DB I/O never stalls other requests.
@@ -216,11 +223,12 @@ class RateLimiter:
         with self._lock:
             used_today = self._day_counts.setdefault(day_key, seeded_count)
             if caller.per_day is not None and used_today >= caller.per_day:
-                self._record(caller, day, limited=True)
-                self._ensure_flusher_locked()
+                if record_usage:
+                    self._record(caller, day, limited=True)
+                    self._ensure_flusher_locked()
                 return Decision(False, 429, f"Daily limit of {caller.per_day:,} requests reached. It resets at 00:00 UTC.",
                                 self._headers(caller.per_day, 0, reset_day, retry=reset_day - int(now_wall.timestamp())),
-                                caller)
+                                caller, reason="rate_limit_day", upstash_fallback=upstash_fallback)
 
             b = self._buckets.get(caller.id)
             rate = caller.per_minute / 60.0
@@ -231,24 +239,27 @@ class RateLimiter:
             b.updated = now
             if b.tokens < 1:
                 wait = max(1, int((1 - b.tokens) / rate + 0.999))
-                self._record(caller, day, limited=True)
-                self._ensure_flusher_locked()
+                if record_usage:
+                    self._record(caller, day, limited=True)
+                    self._ensure_flusher_locked()
                 return Decision(False, 429, f"Too many requests: the limit is {caller.per_minute} per minute. "
                                             f"Retry in {wait}s.",
-                                self._headers(caller.per_minute, 0, int(time.time()) + wait, retry=wait), caller)
+                                self._headers(caller.per_minute, 0, int(time.time()) + wait, retry=wait), caller,
+                                reason="rate_limit_minute", upstash_fallback=upstash_fallback)
             b.tokens -= 1
             self._day_counts[day_key] = used_today + 1
-            self._record(caller, day, limited=False)
+            if record_usage:
+                self._record(caller, day, limited=False)
+                self._ensure_flusher_locked()
             refill = int(time.time() + (caller.per_minute - b.tokens) / rate)
             headers = self._headers(caller.per_minute, int(b.tokens), refill)
             if caller.per_day is not None:
                 headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)
                 headers["X-RateLimit-Daily-Remaining"] = str(caller.per_day - used_today - 1)
-            self._ensure_flusher_locked()
-        return Decision(True, headers=headers, caller=caller)
+        return Decision(True, headers=headers, caller=caller, upstash_fallback=upstash_fallback)
 
     def _check_upstash(self, upstash: _UpstashLimiter, caller: Caller, day: str,
-                       now_wall: datetime, reset_day: int) -> Decision | None:
+                       now_wall: datetime, reset_day: int, *, record_usage: bool = True) -> Decision | None:
         ts = int(now_wall.timestamp())
         minute_bucket = ts // 60
         minute_reset = (minute_bucket + 1) * 60
@@ -259,29 +270,34 @@ class RateLimiter:
             return None
 
         if caller.per_day is not None and day_count > caller.per_day:
-            with self._lock:
-                self._record(caller, day, limited=True)
-                self._ensure_flusher_locked()
+            if record_usage:
+                with self._lock:
+                    self._record(caller, day, limited=True)
+                    self._ensure_flusher_locked()
             return Decision(
                 False, 429,
                 f"Daily limit of {caller.per_day:,} requests reached. It resets at 00:00 UTC.",
                 self._headers(caller.per_day, 0, reset_day, retry=reset_day - ts),
                 caller,
+                reason="rate_limit_day",
             )
         if min_count > caller.per_minute:
             wait = max(1, minute_reset - ts)
-            with self._lock:
-                self._record(caller, day, limited=True)
-                self._ensure_flusher_locked()
+            if record_usage:
+                with self._lock:
+                    self._record(caller, day, limited=True)
+                    self._ensure_flusher_locked()
             return Decision(
                 False, 429,
                 f"Too many requests: the limit is {caller.per_minute} per minute. Retry in {wait}s.",
                 self._headers(caller.per_minute, 0, minute_reset, retry=wait),
                 caller,
+                reason="rate_limit_minute",
             )
-        with self._lock:
-            self._record(caller, day, limited=False)
-            self._ensure_flusher_locked()
+        if record_usage:
+            with self._lock:
+                self._record(caller, day, limited=False)
+                self._ensure_flusher_locked()
         headers = self._headers(caller.per_minute, max(0, caller.per_minute - min_count), minute_reset)
         if caller.per_day is not None:
             headers["X-RateLimit-Daily-Limit"] = str(caller.per_day)

@@ -32,6 +32,7 @@ import os
 import re
 import secrets
 import sys
+import time
 from typing import Any, Literal
 
 import anyio
@@ -44,8 +45,9 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask, BackgroundTasks
 
-from openvinyl import db
+from openvinyl import admin, db, telemetry
 from openvinyl.keys import RateLimiter
 
 app = FastAPI(title="Open Vinyl API", version="0.2.0",
@@ -58,6 +60,7 @@ app = FastAPI(title="Open Vinyl API", version="0.2.0",
 async def _db_unavailable(_request: Request, exc: Exception) -> JSONResponse:
     """Return a clean retryable 503 on transient serverless Postgres cold starts or pool blips."""
     print(f"db unavailable: {exc!r}", flush=True)
+    telemetry.record_error("db_unavailable", f"{type(exc).__name__}: {str(exc)[:180]}")
     return JSONResponse(
         {"detail": "Catalog database is temporarily unavailable. Please retry in a moment."},
         status_code=503,
@@ -125,26 +128,118 @@ def _apply_cache_headers(request: Request, response: Any, authenticated: bool) -
         response.headers["Cache-Control"] = "private, no-store"
 
 
+def _attach_telemetry(response: Any, event: telemetry.TelemetryEvent) -> None:
+    """Schedule post-response telemetry write without clobbering any existing background task."""
+    if not telemetry.is_enabled() or not telemetry.should_record(event):
+        return
+    existing = getattr(response, "background", None)
+    if existing is None:
+        response.background = BackgroundTask(telemetry.write_event, event)
+    elif isinstance(existing, BackgroundTasks):
+        existing.add_task(telemetry.write_event, event)
+    else:
+        tasks = BackgroundTasks([existing])
+        tasks.add_task(telemetry.write_event, event)
+        response.background = tasks
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
-    """Every /v1 request: identify the caller, apply the plan's limits, add X-RateLimit-* and Cache-Control headers."""
+    """Every /v1 and /mcp request: identify caller, apply limits, add headers, and emit telemetry."""
     path = request.url.path
-    if path in OPEN_PATHS:
-        response = await call_next(request)
-        _apply_cache_headers(request, response, authenticated=False)
-        return response
-    if not (path.startswith("/v1/") or path == "/mcp" or path.startswith("/mcp/")):
-        return await call_next(request)
+    t0 = time.perf_counter()
     ip = client_ip(request)
-    api_key = _api_key(request)
-    decision = await anyio.to_thread.run_sync(limiter.check, api_key, ip)
-    if not decision.allowed:
-        return JSONResponse({"detail": decision.error}, status_code=decision.status, headers=decision.headers)
-    request.state.caller = decision.caller
-    response = await call_next(request)
-    response.headers.update(decision.headers)
-    _apply_cache_headers(request, response, authenticated=bool(api_key))
-    return response
+    ctx_token, outcome = telemetry.begin_request_context()
+    try:
+        if path == "/v1/admin" or path.startswith("/v1/admin/"):
+            response = await call_next(request)
+            dur = int((time.perf_counter() - t0) * 1000)
+            event = telemetry.build_event(
+                request, client_ip=ip, status_code=response.status_code, duration_ms=dur, outcome=outcome
+            )
+            _attach_telemetry(response, event)
+            return response
+
+        if path in OPEN_PATHS:
+            response = await call_next(request)
+            _apply_cache_headers(request, response, authenticated=False)
+            dur = int((time.perf_counter() - t0) * 1000)
+            event = telemetry.build_event(
+                request, client_ip=ip, status_code=response.status_code, duration_ms=dur, outcome=outcome
+            )
+            _attach_telemetry(response, event)
+            return response
+
+        if not (path.startswith("/v1/") or path == "/mcp" or path.startswith("/mcp/")):
+            response = await call_next(request)
+            dur = int((time.perf_counter() - t0) * 1000)
+            event = telemetry.build_event(
+                request, client_ip=ip, status_code=response.status_code, duration_ms=dur, outcome=outcome
+            )
+            _attach_telemetry(response, event)
+            return response
+
+        api_key = _api_key(request)
+        tel_on = telemetry.is_enabled()
+        decision = await anyio.to_thread.run_sync(
+            lambda: limiter.check(api_key, ip, record_usage=not tel_on)
+        )
+        if not decision.allowed:
+            response = JSONResponse({"detail": decision.error}, status_code=decision.status, headers=decision.headers)
+            dur = int((time.perf_counter() - t0) * 1000)
+            event = telemetry.build_event(
+                request,
+                client_ip=ip,
+                status_code=decision.status,
+                duration_ms=dur,
+                caller=decision.caller,
+                error_code=decision.reason,
+                error_detail=decision.error,
+                upstash_fallback=decision.upstash_fallback,
+                outcome=outcome,
+                record_key_usage=tel_on,
+            )
+            _attach_telemetry(response, event)
+            return response
+
+        request.state.caller = decision.caller
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            dur = int((time.perf_counter() - t0) * 1000)
+            if tel_on:
+                event = telemetry.build_event(
+                    request,
+                    client_ip=ip,
+                    status_code=500,
+                    duration_ms=dur,
+                    caller=decision.caller,
+                    error_code="unhandled_exception",
+                    error_detail=f"{type(exc).__name__}: {str(exc)[:180]}",
+                    upstash_fallback=decision.upstash_fallback,
+                    outcome=outcome,
+                    record_key_usage=True,
+                )
+                await anyio.to_thread.run_sync(telemetry.write_event, event)
+            raise
+
+        response.headers.update(decision.headers)
+        _apply_cache_headers(request, response, authenticated=bool(api_key))
+        dur = int((time.perf_counter() - t0) * 1000)
+        event = telemetry.build_event(
+            request,
+            client_ip=ip,
+            status_code=response.status_code,
+            duration_ms=dur,
+            caller=decision.caller,
+            upstash_fallback=decision.upstash_fallback,
+            outcome=outcome,
+            record_key_usage=tel_on,
+        )
+        _attach_telemetry(response, event)
+        return response
+    finally:
+        telemetry.reset_request_context(ctx_token)
 
 
 # Browsers may call the API from any site: it's open, read-only for GETs, and limited per visitor IP.
@@ -313,6 +408,7 @@ def albums(q: str | None = Query(None, min_length=2, description="artist and/or 
                  where %(q)s <%% a.search_text
                  order by rank desc
                  limit %(limit)s""", {"q": q_clean.lower(), "limit": limit}).fetchall()
+    telemetry.record_result_count(len(rows))
     return {"query": q_clean, "count": len(rows), "albums": [_album_card(r, score=round(r["score"], 2)) for r in rows]}
 
 
@@ -370,7 +466,9 @@ def _albums_by_spotify_id(raw_ids: str) -> dict[str, Any]:
             "spotify_id": sid,
             "albums": [_album_card(h, link_source=h["source"]) for h in hits[:10]],
         })
-    return {"query": {"spotify_id": ids}, "count": sum(1 for r in results if r["albums"]), "results": results}
+    matched = sum(1 for r in results if r["albums"])
+    telemetry.record_result_count(matched)
+    return {"query": {"spotify_id": ids}, "count": matched, "results": results}
 
 
 def _parse_isrcs(raw: str) -> list[str]:
@@ -417,7 +515,9 @@ def _albums_by_isrc(raw_isrcs: str) -> dict[str, Any]:
             "track_title": hits[0]["track_title"] if hits else None,
             "albums": [_album_card(h) for h in hits[:10]],
         })
-    return {"query": {"isrc": codes}, "count": sum(1 for r in results if r["albums"]), "results": results}
+    matched = sum(1 for r in results if r["albums"])
+    telemetry.record_result_count(matched)
+    return {"query": {"isrc": codes}, "count": matched, "results": results}
 
 
 def _barcode_pressing_rows(conn: psycopg.Connection, variants: list[str]) -> list[dict]:
@@ -473,6 +573,7 @@ def _albums_by_barcode(barcode: str) -> dict[str, Any]:
     out: dict[str, Any] = {"query": {"barcode": barcode}, "match": match, "count": len(albums_out), "albums": albums_out}
     if barcode_fallback:
         out["barcode_fallback"] = barcode_fallback
+    telemetry.record_result_count(len(albums_out))
     return out
 
 
@@ -553,6 +654,7 @@ def match_albums(
                 orig_idx = text_items[r["pos"] - 1][0]
                 results[orig_idx]["albums"].append(_album_card(r, score=round(r["score"], 2)))
 
+    telemetry.record_result_count(sum(1 for r in results if r["albums"]))
     return {"count": len(results), "results": results}
 
 
@@ -647,6 +749,7 @@ def discover_albums(
         ).items()
         if v is not None
     }
+    telemetry.record_result_count(len(rows))
     return {
         "sort": sort,
         "filters": applied_filters,
@@ -798,6 +901,7 @@ def batch_barcodes(req: BarcodeBatchRequest) -> dict[str, Any]:
             entry["barcode_fallback"] = fallback_used
         results.append(entry)
 
+    telemetry.record_result_count(matched_count)
     return {"count": len(results), "matched": matched_count, "results": results}
 
 
@@ -1041,6 +1145,7 @@ def search(
                     r["runout"] = round(0.6 + 0.4 * r["runout"], 2)
 
         if not cands:
+            telemetry.record_result_count(0)
             return {"query": _echo(locals()), "count": 0, "candidates": []}
 
         rows = conn.execute("select * from catalog.pressing where release_id = any(%s)", (list(cands)[:3000],)).fetchall()
@@ -1063,6 +1168,7 @@ def search(
             out.append({"score": round(score, 1), "matched": m, **_pressing_row(r)})
         out.sort(key=lambda c: c["score"], reverse=True)
         top = out[:limit]
+        telemetry.record_result_count(len(out))
         return {"query": _echo(locals()), "count": len(out),
                 "albums": sorted({c["album"]["id"] for c in out}),  # distinct albums among all matches
                 "candidates": top, "note": _ambiguity_note(out)}
@@ -1456,6 +1562,9 @@ def health() -> dict[str, Any]:
     sources = [{k: r[k] for k in ("source", "entity", "dump_date", "status", "finished_at")} for r in runs]
     return {"status": "ok", "albums": albums_n, "pressings": pressings_n, "covers_indexed": covers_n, "sources": sources}
 
+
+# ---------------------------------------------------------------- Admin (hidden)
+app.include_router(admin.router)
 
 # ---------------------------------------------------------------- MCP (agents)
 # Mounted last so the REST routes above take precedence. Same keys and limits as /v1 (see rate_limit).

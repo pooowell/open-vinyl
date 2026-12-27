@@ -19,6 +19,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
+from openvinyl import telemetry
+
 INSTRUCTIONS = """Open Vinyl is an open catalog of 8.1M vinyl pressings grouped into 3.9M albums.
 
 When the user first works with these tools, or asks what you can do with them, open with a short
@@ -43,10 +45,23 @@ def build(api: Any) -> MCPServer:
     server = MCPServer(name="Open Vinyl", title="Open Vinyl", instructions=INSTRUCTIONS,
                        website_url="https://openvinyl.dev", version=api.app.version)
 
-    def call(fn, **kwargs) -> dict[str, Any]:
+    def call(tool_name: str, fn, **kwargs) -> dict[str, Any]:
         try:
-            return jsonable_encoder(fn(**kwargs))
+            out = jsonable_encoder(fn(**kwargs))
+            count: int | None = None
+            if isinstance(out, dict):
+                if "matched" in out and isinstance(out["matched"], int):
+                    count = out["matched"]
+                elif "count" in out and isinstance(out["count"], int):
+                    count = out["count"]
+                elif "total" in out and isinstance(out["total"], int):
+                    count = out["total"]
+                elif "id" in out:
+                    count = 1
+            telemetry.record_mcp_tool(tool_name, is_error=False, result_count=count)
+            return out
         except HTTPException as e:  # an API error becomes a tool error (isError) the agent can read
+            telemetry.record_mcp_tool(tool_name, is_error=True, error_detail=f"{e.status_code}: {e.detail}")
             raise ToolError(f"{e.status_code}: {e.detail}") from None
 
     @server.tool(title="Look up a barcode")
@@ -55,22 +70,22 @@ def build(api: Any) -> MCPServer:
 
         Returns `match` (one_pressing, one_album, several_albums or none) and album cards; each album
         carries the pressings that have this barcode. 99% of barcodes land on a single album."""
-        return call(api.albums, q=None, barcode=barcode, isrc=None, spotify_id=None, limit=20)
+        return call("lookup_barcode", api.albums, q=None, barcode=barcode, isrc=None, spotify_id=None, limit=20)
 
     @server.tool(title="Look up ISRCs")
     def lookup_isrc(isrcs: list[str]) -> dict[str, Any]:
         """Resolve 1 to 50 song ISRCs (e.g. ['USUM71502498']) to vinyl album cards and MusicBrainz recording IDs."""
-        return call(api.albums, q=None, barcode=None, isrc=",".join(isrcs[:50]), spotify_id=None, limit=20)
+        return call("lookup_isrc", api.albums, q=None, barcode=None, isrc=",".join(isrcs[:50]), spotify_id=None, limit=20)
 
     @server.tool(title="Look up Spotify album IDs")
     def lookup_spotify_albums(spotify_ids: list[str]) -> dict[str, Any]:
         """Resolve 1 to 50 Spotify album IDs (or open.spotify.com/album/... URLs) to vinyl album cards via MusicBrainz CC0 links."""
-        return call(api.albums, q=None, barcode=None, isrc=None, spotify_id=",".join(spotify_ids[:50]), limit=20)
+        return call("lookup_spotify_albums", api.albums, q=None, barcode=None, isrc=None, spotify_id=",".join(spotify_ids[:50]), limit=20)
 
     @server.tool(title="Search albums")
     def search_albums(query: str, limit: int = 10) -> dict[str, Any]:
         """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
-        return call(api.albums, q=query, barcode=None, isrc=None, spotify_id=None, limit=min(limit, 50))
+        return call("search_albums", api.albums, q=query, barcode=None, isrc=None, spotify_id=None, limit=min(limit, 50))
 
     @server.tool(title="Discover vinyl albums")
     def discover_albums(sort: str = "popular", type: list[str] | None = None,
@@ -78,24 +93,24 @@ def build(api: Any) -> MCPServer:
                         year_min: int | None = None, year_max: int | None = None,
                         has_cover: bool = True, limit: int = 20, offset: int = 0) -> dict[str, Any]:
         """Browse vinyl albums by catalog popularity (`popular`) or release recency (`recent`), optionally filtered by release type (`album`, `single`, `ep`, `other`), genre, style, and years."""
-        return call(api.discover_albums, sort="recent" if sort == "recent" else "popular",
+        return call("discover_albums", api.discover_albums, sort="recent" if sort == "recent" else "popular",
                     type=type or [], genre=genre or [], style=style or [], year_min=year_min, year_max=year_max,
                     has_cover=has_cover, limit=max(1, min(limit, 100)), offset=max(0, offset))
 
     @server.tool(title="Batch match albums")
     def batch_match_albums(queries: list[str], per_query: int = 3) -> dict[str, Any]:
         """Resolve up to 25 album queries ('Artist Title' or 'barcode:012345678901') in a single call."""
-        return call(api.match_albums, q=queries[:25], per_query=max(1, min(per_query, 5)))
+        return call("batch_match_albums", api.match_albums, q=queries[:25], per_query=max(1, min(per_query, 5)))
 
     @server.tool(title="Batch look up barcodes")
     def batch_lookup_barcodes(barcodes: list[str], include_pressings: bool = True) -> dict[str, Any]:
         """Resolve 1 to 100 UPC/EAN barcodes in one call, returning per-barcode match specificity and matched pressings."""
-        return call(api.batch_barcodes, req=api.BarcodeBatchRequest(barcodes=barcodes[:100], include_pressings=include_pressings))
+        return call("batch_lookup_barcodes", api.batch_barcodes, req=api.BarcodeBatchRequest(barcodes=barcodes[:100], include_pressings=include_pressings))
 
     @server.tool(title="Get an album")
     def get_album(album_id: str, include_tracklist: bool = False) -> dict[str, Any]:
         """One album: title, artist, year, cover, genres, ids in other catalogs, links, and optionally its main vinyl tracklist."""
-        return call(api.album, album_id=album_id, include=["tracklist"] if include_tracklist else [])
+        return call("get_album", api.album, album_id=album_id, include=["tracklist"] if include_tracklist else [])
 
     @server.tool(title="List an album's pressings")
     def list_pressings(album_id: str, country: str | None = None, year: int | None = None,
@@ -104,7 +119,7 @@ def build(api: Any) -> MCPServer:
         """An album's vinyl pressings, filtered, with facet counts for country, year, label, format and plant.
 
         Use the facets to decide what to ask the user next. `format` values must all apply (e.g. ["LP", "Reissue"])."""
-        return call(api.album_pressings, album_id=album_id, country=country, year=year, label=label,
+        return call("list_pressings", api.album_pressings, album_id=album_id, country=country, year=year, label=label,
                     format=format or [], plant=plant, catno=catno, runout=runout,
                     limit=max(1, min(limit, 100)), offset=max(0, offset))
 
@@ -114,14 +129,14 @@ def build(api: Any) -> MCPServer:
                                year: int | None = None) -> dict[str, Any]:
         """Codes read off a record (catalog number, any fragment of the runout etching, barcode) to candidate
         pressings, scored by which fields matched. Add label, country or year to break ties."""
-        return call(api.search, barcode=barcode, catno=catno, runout=runout, label=label, artist=None,
+        return call("find_pressings_by_code", api.search, barcode=barcode, catno=catno, runout=runout, label=label, artist=None,
                     title=None, country=country, year=year, limit=10)
 
     @server.tool(title="Get a pressing")
     def get_pressing(release_id: int) -> dict[str, Any]:
         """Everything about one pressing (a Discogs release id): labels, formats, barcodes, runouts,
         manufacturing, tracklist, derived values with their rules, and provenance."""
-        return call(api.pressing, release_id=release_id)
+        return call("get_pressing", api.pressing, release_id=release_id)
 
     @server.prompt(name="start", title="What can Open Vinyl do?",
                    description="Have the assistant introduce what it can do with Open Vinyl.")

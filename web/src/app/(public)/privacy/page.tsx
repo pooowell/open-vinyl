@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "2026-12-25";
+const UPDATED = "2026-12-27";
 const EMAIL = "hello@openvinyl.dev";
 
 export default function Privacy() {
@@ -40,9 +40,11 @@ export default function Privacy() {
       <Section title="the api (api.openvinyl.dev)">
         <ul className="grid list-disc gap-2 pl-5">
           <li>
-            Your IP address is used to apply rate limits. Those short-lived counters live in ephemeral memory / Redis
-            and are never written to our catalog database. Our hosting providers (Vercel, Neon, Upstash) keep standard
-            infrastructure logs that include IP addresses.
+            Your IP address is used to apply rate limits in ephemeral memory / Redis and is never written to our
+            database. For operational monitoring and abuse prevention, we keep a 30-day rolling log of API requests
+            containing a non-reversible salted hash of the caller&apos;s IP, coarse network headers (country, region,
+            ASN), endpoint route, status code, latency, and User-Agent / Origin host, plus long-term hourly aggregates.
+            Our hosting providers (Vercel, Neon, Upstash) also keep standard infrastructure logs.
           </li>
           <li>If you were given an API key, we store a hash of it, never the key itself.</li>
           <li>
