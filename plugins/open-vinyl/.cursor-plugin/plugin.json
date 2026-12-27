@@ -1,0 +1,16 @@
+{
+  "name": "open-vinyl",
+  "displayName": "Open Vinyl",
+  "version": "0.2.0",
+  "description": "Look up 8.1M vinyl pressings and 3.94M albums by barcode, song ISRC, Spotify album URL, catalog number, or runout etching over free CC0 open data.",
+  "author": {
+    "name": "Tiny Portal LLC",
+    "email": "hello@openvinyl.dev",
+    "url": "https://tinyportal.studio"
+  },
+  "homepage": "https://openvinyl.dev",
+  "repository": "https://github.com/pooowell/open-vinyl",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "keywords": ["vinyl", "records", "music", "discogs", "musicbrainz", "barcode", "isrc", "mcp"]
+}

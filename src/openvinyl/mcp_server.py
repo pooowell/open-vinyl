@@ -18,8 +18,16 @@ from fastapi.encoders import jsonable_encoder
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 
 from openvinyl import telemetry
+
+READ_ONLY_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
 
 INSTRUCTIONS = """Open Vinyl is an open catalog of 8.1M vinyl pressings grouped into 3.9M albums.
 
@@ -64,7 +72,7 @@ def build(api: Any) -> MCPServer:
             telemetry.record_mcp_tool(tool_name, is_error=True, error_detail=f"{e.status_code}: {e.detail}")
             raise ToolError(f"{e.status_code}: {e.detail}") from None
 
-    @server.tool(title="Look up a barcode")
+    @server.tool(title="Look up a barcode", annotations=READ_ONLY_ANNOTATIONS)
     def lookup_barcode(barcode: str) -> dict[str, Any]:
         """Find the album for a UPC/EAN barcode printed on a record (spaces and dashes are fine).
 
@@ -72,22 +80,22 @@ def build(api: Any) -> MCPServer:
         carries the pressings that have this barcode. 99% of barcodes land on a single album."""
         return call("lookup_barcode", api.albums, q=None, barcode=barcode, isrc=None, spotify_id=None, limit=20)
 
-    @server.tool(title="Look up ISRCs")
+    @server.tool(title="Look up ISRCs", annotations=READ_ONLY_ANNOTATIONS)
     def lookup_isrc(isrcs: list[str]) -> dict[str, Any]:
         """Resolve 1 to 50 song ISRCs (e.g. ['USUM71502498']) to vinyl album cards and MusicBrainz recording IDs."""
         return call("lookup_isrc", api.albums, q=None, barcode=None, isrc=",".join(isrcs[:50]), spotify_id=None, limit=20)
 
-    @server.tool(title="Look up Spotify album IDs")
+    @server.tool(title="Look up Spotify album IDs", annotations=READ_ONLY_ANNOTATIONS)
     def lookup_spotify_albums(spotify_ids: list[str]) -> dict[str, Any]:
         """Resolve 1 to 50 Spotify album IDs (or open.spotify.com/album/... URLs) to vinyl album cards via MusicBrainz CC0 links."""
         return call("lookup_spotify_albums", api.albums, q=None, barcode=None, isrc=None, spotify_id=",".join(spotify_ids[:50]), limit=20)
 
-    @server.tool(title="Search albums")
+    @server.tool(title="Search albums", annotations=READ_ONLY_ANNOTATIONS)
     def search_albums(query: str, limit: int = 10) -> dict[str, Any]:
         """Find albums by artist and/or title, in any order (e.g. "radiohead amnesiac")."""
         return call("search_albums", api.albums, q=query, barcode=None, isrc=None, spotify_id=None, limit=min(limit, 50))
 
-    @server.tool(title="Discover vinyl albums")
+    @server.tool(title="Discover vinyl albums", annotations=READ_ONLY_ANNOTATIONS)
     def discover_albums(sort: str = "popular", type: list[str] | None = None,
                         genre: list[str] | None = None, style: list[str] | None = None,
                         year_min: int | None = None, year_max: int | None = None,
@@ -97,22 +105,22 @@ def build(api: Any) -> MCPServer:
                     type=type or [], genre=genre or [], style=style or [], year_min=year_min, year_max=year_max,
                     has_cover=has_cover, limit=max(1, min(limit, 100)), offset=max(0, offset))
 
-    @server.tool(title="Batch match albums")
+    @server.tool(title="Batch match albums", annotations=READ_ONLY_ANNOTATIONS)
     def batch_match_albums(queries: list[str], per_query: int = 3) -> dict[str, Any]:
         """Resolve up to 25 album queries ('Artist Title' or 'barcode:012345678901') in a single call."""
         return call("batch_match_albums", api.match_albums, q=queries[:25], per_query=max(1, min(per_query, 5)))
 
-    @server.tool(title="Batch look up barcodes")
+    @server.tool(title="Batch look up barcodes", annotations=READ_ONLY_ANNOTATIONS)
     def batch_lookup_barcodes(barcodes: list[str], include_pressings: bool = True) -> dict[str, Any]:
         """Resolve 1 to 100 UPC/EAN barcodes in one call, returning per-barcode match specificity and matched pressings."""
         return call("batch_lookup_barcodes", api.batch_barcodes, req=api.BarcodeBatchRequest(barcodes=barcodes[:100], include_pressings=include_pressings))
 
-    @server.tool(title="Get an album")
+    @server.tool(title="Get an album", annotations=READ_ONLY_ANNOTATIONS)
     def get_album(album_id: str, include_tracklist: bool = False) -> dict[str, Any]:
         """One album: title, artist, year, cover, genres, ids in other catalogs, links, and optionally its main vinyl tracklist."""
         return call("get_album", api.album, album_id=album_id, include=["tracklist"] if include_tracklist else [])
 
-    @server.tool(title="List an album's pressings")
+    @server.tool(title="List an album's pressings", annotations=READ_ONLY_ANNOTATIONS)
     def list_pressings(album_id: str, country: str | None = None, year: int | None = None,
                        label: str | None = None, format: list[str] | None = None, plant: str | None = None,
                        catno: str | None = None, runout: str | None = None, limit: int = 25, offset: int = 0) -> dict[str, Any]:
@@ -123,7 +131,7 @@ def build(api: Any) -> MCPServer:
                     format=format or [], plant=plant, catno=catno, runout=runout,
                     limit=max(1, min(limit, 100)), offset=max(0, offset))
 
-    @server.tool(title="Find pressings by code")
+    @server.tool(title="Find pressings by code", annotations=READ_ONLY_ANNOTATIONS)
     def find_pressings_by_code(barcode: str | None = None, catno: str | None = None, runout: str | None = None,
                                label: str | None = None, country: str | None = None,
                                year: int | None = None) -> dict[str, Any]:
@@ -132,7 +140,7 @@ def build(api: Any) -> MCPServer:
         return call("find_pressings_by_code", api.search, barcode=barcode, catno=catno, runout=runout, label=label, artist=None,
                     title=None, country=country, year=year, limit=10)
 
-    @server.tool(title="Get a pressing")
+    @server.tool(title="Get a pressing", annotations=READ_ONLY_ANNOTATIONS)
     def get_pressing(release_id: int) -> dict[str, Any]:
         """Everything about one pressing (a Discogs release id): labels, formats, barcodes, runouts,
         manufacturing, tracklist, derived values with their rules, and provenance."""

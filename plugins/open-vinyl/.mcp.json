@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "open-vinyl": {
+      "type": "http",
+      "url": "https://api.openvinyl.dev/mcp"
+    }
+  }
+}

@@ -751,3 +751,24 @@ def test_album_include_tracklist_and_pressings_runout_filter(monkeypatch):
     assert r_pr.status_code == 200
     assert r_pr.json()["filters"]["runout"] == "STERLING"
     assert any("ri.type = 'Matrix / Runout'" in s and "ri.release_id = p.release_id" in s for s in seen_sql)
+
+
+def test_mcp_tools_declare_read_only_annotations():
+    import asyncio
+
+    server = mcp_server.build(api)
+    tools = asyncio.run(server.list_tools())
+    assert len(tools) == 11
+    for tool in tools:
+        assert tool.title, f"Tool {tool.name} is missing a human-readable title"
+        assert tool.annotations is not None, f"Tool {tool.name} is missing ToolAnnotations"
+        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.destructive_hint is False
+        assert tool.annotations.idempotent_hint is True
+        assert tool.annotations.open_world_hint is False
+        assert tool.annotations.model_dump(by_alias=True, exclude_none=True) == {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        }

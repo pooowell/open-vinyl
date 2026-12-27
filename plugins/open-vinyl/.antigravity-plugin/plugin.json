@@ -1,0 +1,31 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "open-vinyl",
+  "displayName": "Open Vinyl",
+  "version": "0.2.0",
+  "description": "Look up 8.1M vinyl pressings and 3.94M albums by barcode, song ISRC, Spotify album URL, catalog number, or runout etching over free CC0 open data.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Tiny Portal LLC",
+    "email": "hello@openvinyl.dev",
+    "url": "https://tinyportal.studio"
+  },
+  "homepage": "https://openvinyl.dev",
+  "repository": "https://github.com/pooowell/open-vinyl",
+  "license": "Apache-2.0",
+  "keywords": [
+    "vinyl",
+    "records",
+    "music",
+    "discogs",
+    "musicbrainz",
+    "barcode",
+    "isrc",
+    "open-data"
+  ],
+  "suggestedPrompts": [
+    "Look up vinyl barcode 093624952176 and show its album details and pressings",
+    "Find which vinyl albums include song ISRC USUM71502498",
+    "Narrow Pink Floyd's Dark Side of the Moon down to 1973 US Harvest pressings"
+  ]
+}
