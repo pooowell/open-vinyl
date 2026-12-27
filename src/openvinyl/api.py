@@ -1560,7 +1560,34 @@ def health() -> dict[str, Any]:
             pressings_n = _fast_table_count(conn, "catalog.pressing")
         covers_n = _fast_table_count(conn, "cover.embedding")
     sources = [{k: r[k] for k in ("source", "entity", "dump_date", "status", "finished_at")} for r in runs]
-    return {"status": "ok", "albums": albums_n, "pressings": pressings_n, "covers_indexed": covers_n, "sources": sources}
+    from datetime import datetime, timezone
+
+    parsed_finishes: list[datetime] = []
+    for r in runs:
+        fa = r.get("finished_at")
+        if isinstance(fa, datetime):
+            parsed_finishes.append(fa if fa.tzinfo else fa.replace(tzinfo=timezone.utc))
+        elif isinstance(fa, str):
+            try:
+                dt = datetime.fromisoformat(fa.replace("Z", "+00:00"))
+                parsed_finishes.append(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
+            except ValueError:
+                pass
+    latest_finish = max(parsed_finishes, default=None)
+    catalog_age_days = (
+        max(0, int((datetime.now(timezone.utc) - latest_finish).total_seconds() // 86400))
+        if latest_finish
+        else None
+    )
+    return {
+        "status": "ok",
+        "albums": albums_n,
+        "pressings": pressings_n,
+        "covers_indexed": covers_n,
+        "catalog_age_days": catalog_age_days,
+        "stale": catalog_age_days is not None and catalog_age_days > 35,
+        "sources": sources,
+    }
 
 
 # ---------------------------------------------------------------- Admin (hidden)
