@@ -40,20 +40,32 @@ function Cr8dMark({ className = "h-12 w-12" }: { className?: string }) {
 /** Spotlight: cr8d, a consumer vinyl collection app built on the Open Vinyl API. */
 export function Spotlight() {
   return (
-    <div className="panel grid justify-items-center gap-5 p-8 text-center sm:p-12">
-      <div className="flex items-center gap-3.5">
-        <Cr8dMark className="h-12 w-12 shrink-0 sm:h-14 sm:w-14" />
-        <span className="font-cr8d -translate-y-[3px] text-5xl font-bold leading-none text-foreground sm:text-6xl">
-          cr8d
-        </span>
+    <div className="grid min-w-0 gap-5">
+      <div className="panel grid justify-items-center gap-5 p-8 text-center sm:p-12">
+        <div className="flex items-center gap-3.5">
+          <Cr8dMark className="h-12 w-12 shrink-0 sm:h-14 sm:w-14" />
+          <span className="font-cr8d -translate-y-[3px] text-5xl font-bold leading-none text-foreground sm:text-6xl">
+            cr8d
+          </span>
+        </div>
+        <p className="max-w-md text-sm leading-relaxed text-secondary sm:text-base">
+          <span className="block text-foreground/90">share what you spin.</span>
+          <span className="block">a vinyl record collection app.</span>
+        </p>
+        <a href={CR8D_URL} target="_blank" rel="noopener noreferrer" className="btn-primary mt-1">
+          Open cr8d <ExternalIcon className="h-3.5 w-3.5" />
+        </a>
       </div>
-      <p className="max-w-md text-sm leading-relaxed text-secondary sm:text-base">
-        <span className="block text-foreground/90">share what you spin.</span>
-        <span className="block">a vinyl record collection app.</span>
+
+      <p className="text-center text-sm text-secondary">
+        Building something with Open Vinyl? Interested in partner rate limits or being featured here?{" "}
+        <a
+          href="mailto:hello@openvinyl.dev?subject=Open%20Vinyl%20partner"
+          className="font-medium text-foreground underline decoration-line underline-offset-4 transition hover:decoration-foreground"
+        >
+          Get in touch →
+        </a>
       </p>
-      <a href={CR8D_URL} target="_blank" rel="noopener noreferrer" className="btn-primary mt-1">
-        Open cr8d <ExternalIcon className="h-3.5 w-3.5" />
-      </a>
     </div>
   );
 }
