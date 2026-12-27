@@ -10,6 +10,7 @@
 1. **Mockup before code:** Always present visual mockups (HTML/preview) and get user approval **before** implementing or pushing visual redesigns to `main`.
 2. **Verification gates (`open-vinyl/web`):** Before pushing website changes, pass `npx tsc --noEmit`, `npm run lint`, and `npm run build`. Visually verify both desktop and **390×844** mobile viewports (dark mode) with zero horizontal overflow.
 3. **Keep public repo secret-free:** Never commit credentials, private hostnames, or internal operational details into `open-vinyl`.
+4. **Releases & Conventional Commits (`release-please`):** Always use Conventional Commit prefixes (`feat:`, `fix:`, `perf:`, `docs:`, `chore:`, `refactor:`, `test:`) on `main` so `.github/workflows/release-please.yml` maintains `CHANGELOG.md` and keeps `pyproject.toml` + `src/openvinyl/__init__.py` (`# x-release-please-version`) in sync. Keep `GET /v1/health` returning `version`, `commit`, `catalog_age_days`, and `stale`. Use commit footer `Release-As: 1.0.0` when cutting an explicit major release.
 
 ---
 
