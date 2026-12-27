@@ -132,6 +132,69 @@ def parse_origin_host(request: Request) -> str | None:
     return None
 
 
+_MCP_CLIENT_ALIASES: dict[str, str] = {
+    "claude": "mcp:claude",
+    "claude-ai": "mcp:claude",
+    "claude-code": "mcp:claude",
+    "claude-desktop": "mcp:claude",
+    "anthropic": "mcp:claude",
+    "chatgpt": "mcp:chatgpt",
+    "openai": "mcp:chatgpt",
+    "codex": "mcp:codex",
+    "antigravity": "mcp:antigravity",
+    "agy": "mcp:antigravity",
+    "muse": "mcp:muse",
+    "muse-code": "mcp:muse",
+    "meta-muse": "mcp:muse",
+    "cursor": "mcp:cursor",
+    "vscode": "mcp:vscode",
+    "copilot": "mcp:vscode",
+    "github-copilot": "mcp:vscode",
+    "windsurf": "mcp:windsurf",
+    "codeium": "mcp:windsurf",
+    "cline": "mcp:cline",
+    "zed": "mcp:zed",
+    "glama": "mcp:directory",
+    "pulsemcp": "mcp:directory",
+    "smithery": "mcp:directory",
+    "inspector": "mcp:directory",
+    "plugin": "mcp:plugin",
+    "agent-plugin": "mcp:plugin",
+}
+
+_MCP_ORIGIN_HOSTS: tuple[tuple[str, str], ...] = (
+    ("claude.ai", "mcp:claude"),
+    ("anthropic.com", "mcp:claude"),
+    ("chatgpt.com", "mcp:chatgpt"),
+    ("openai.com", "mcp:chatgpt"),
+    ("antigravity.google", "mcp:antigravity"),
+    ("muse.ai", "mcp:muse"),
+    ("cursor.sh", "mcp:cursor"),
+    ("cursor.com", "mcp:cursor"),
+    ("glama.ai", "mcp:directory"),
+    ("pulsemcp.com", "mcp:directory"),
+    ("smithery.ai", "mcp:directory"),
+)
+
+_MCP_UA_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("claude", "mcp:claude"),
+    ("anthropic", "mcp:claude"),
+    ("chatgpt", "mcp:chatgpt"),
+    ("openai-mcp", "mcp:chatgpt"),
+    ("codex", "mcp:codex"),
+    ("antigravity", "mcp:antigravity"),
+    ("muse-code", "mcp:muse"),
+    ("muse/", "mcp:muse"),
+    ("meta-muse", "mcp:muse"),
+    ("cursor", "mcp:cursor"),
+    ("windsurf", "mcp:windsurf"),
+    ("cline", "mcp:cline"),
+    ("zed/", "mcp:zed"),
+    ("vscode", "mcp:vscode"),
+    ("copilot", "mcp:vscode"),
+)
+
+
 def classify_user_agent(ua: str | None) -> tuple[str, str | None]:
     """Map raw User-Agent to a compact client family plus a truncated safe snippet."""
     short = _truncate(ua, 120)
@@ -142,10 +205,14 @@ def classify_user_agent(ua: str | None) -> tuple[str, str | None]:
         return "cr8d", short
     if "openvinyl" in low or "ov-cli" in low or low.startswith("ov/"):
         return "ov-cli", short
-    if any(k in low for k in ("claude", "mcp", "cursor", "antigravity", "windsurf", "chatgpt")):
-        return "mcp-client", short
-    if any(k in low for k in ("bot", "crawler", "spider", "scraper", "ahrefs", "semrush", "gptbot", "bytespider", "uptime")):
+    # Catch web crawlers/bots before generic substring checks (e.g. gptbot/claudebot).
+    if any(k in low for k in ("bot", "crawler", "spider", "scraper", "ahrefs", "semrush", "gptbot", "claudebot", "bytespider", "uptime")):
         return "bot", short
+    for token, family in _MCP_UA_PATTERNS:
+        if token in low:
+            return family, short
+    if "mcp" in low:
+        return "mcp:other", short
     if low.startswith("curl/"):
         return "curl", short
     if any(k in low for k in ("python", "httpx", "requests/", "aiohttp", "urllib")):
@@ -157,6 +224,37 @@ def classify_user_agent(ua: str | None) -> tuple[str, str | None]:
     if "mozilla/" in low and any(b in low for b in ("chrome/", "safari/", "firefox/", "edg/")):
         return "browser", short
     return "other", short
+
+
+def classify_client(request: Request, surface: str, origin_host: str | None) -> tuple[str, str | None]:
+    """Resolve client_family with per-harness attribution for MCP traffic (bounded cardinality)."""
+    ua_family, ua_short = classify_user_agent(request.headers.get("user-agent"))
+    if surface != "mcp":
+        return ua_family, ua_short
+
+    # 1. Explicit allowlisted client tag via ?client=<name> or X-OV-Client header.
+    raw_tag = (request.query_params.get("client") or request.headers.get("x-ov-client") or "").strip().lower()
+    tagged = _MCP_CLIENT_ALIASES.get(raw_tag)
+    if tagged and tagged != "mcp:plugin":
+        return tagged, ua_short
+
+    # 2. Specific harness identified in User-Agent (beats generic ?client=plugin).
+    if ua_family.startswith("mcp:") and ua_family not in ("mcp:other", "mcp:plugin"):
+        return ua_family, ua_short
+
+    # 3. Known harness Origin / Referer host (e.g., claude.ai, chatgpt.com, muse.ai).
+    if origin_host:
+        host = origin_host.split(":", 1)[0].lower()
+        for suffix, family in _MCP_ORIGIN_HOSTS:
+            if host == suffix or host.endswith(f".{suffix}"):
+                return family, ua_short
+
+    # 4. Generic plugin tag (?client=plugin) or fallback for generic HTTP libraries on /mcp.
+    if tagged:
+        return tagged, ua_short
+    if ua_family in ("empty", "other", "node", "python", "go", "curl", "browser"):
+        return "mcp:other", ua_short
+    return ua_family, ua_short
 
 
 def parse_vercel_geo(request: Request) -> tuple[str | None, str | None, str | None]:
@@ -357,7 +455,7 @@ def build_event(
         plan = "anonymous"
 
     origin_host = parse_origin_host(request)
-    client_family, ua_short = classify_user_agent(request.headers.get("user-agent"))
+    client_family, ua_short = classify_client(request, surface, origin_host)
     country, region, asn = parse_vercel_geo(request)
 
     return TelemetryEvent(

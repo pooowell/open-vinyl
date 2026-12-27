@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "open-vinyl": {
-      "serverUrl": "https://api.openvinyl.dev/mcp"
+      "serverUrl": "https://api.openvinyl.dev/mcp?client=antigravity"
     }
   }
 }

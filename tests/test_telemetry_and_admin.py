@@ -59,10 +59,35 @@ def test_header_parsers_and_ua_classification():
 
     assert telemetry.classify_user_agent("curl/8.7.1")[0] == "curl"
     assert telemetry.classify_user_agent("python-httpx/0.28.1")[0] == "python"
-    assert telemetry.classify_user_agent("Claude-MCP-Client/1.0")[0] == "mcp-client"
+    assert telemetry.classify_user_agent("Claude-MCP-Client/1.0")[0] == "mcp:claude"
+    assert telemetry.classify_user_agent("ChatGPT-User/1.0")[0] == "mcp:chatgpt"
+    assert telemetry.classify_user_agent("Antigravity/2.4")[0] == "mcp:antigravity"
+    assert telemetry.classify_user_agent("Muse/1.2")[0] == "mcp:muse"
+    assert telemetry.classify_user_agent("Cursor/0.50")[0] == "mcp:cursor"
+    assert telemetry.classify_user_agent("ClaudeBot/1.0")[0] == "bot"
+    assert telemetry.classify_user_agent("GPTBot/1.0")[0] == "bot"
     assert telemetry.classify_user_agent("Mozilla/5.0 Chrome/131.0 Safari/537.36")[0] == "browser"
     assert telemetry.classify_user_agent("AhrefsBot/7.0")[0] == "bot"
     assert telemetry.classify_user_agent("")[0] == "empty"
+
+    # Per-platform MCP attribution via ?client=, X-OV-Client, Origin, and generic fallback.
+    muse_req = _make_request("/mcp", "client=muse", method="POST", headers={"User-Agent": "undici"})
+    assert telemetry.classify_client(muse_req, "mcp", None)[0] == "mcp:muse"
+
+    agy_req = _make_request("/mcp", method="POST", headers={"X-OV-Client": "antigravity", "User-Agent": "Go-http-client/2.0"})
+    assert telemetry.classify_client(agy_req, "mcp", None)[0] == "mcp:antigravity"
+
+    # Specific UA beats generic ?client=plugin, while generic UA falls back to mcp:plugin.
+    claude_plugin = _make_request("/mcp", "client=plugin", method="POST", headers={"User-Agent": "Claude-Code/2.0"})
+    assert telemetry.classify_client(claude_plugin, "mcp", None)[0] == "mcp:claude"
+    generic_plugin = _make_request("/mcp", "client=plugin", method="POST", headers={"User-Agent": "undici"})
+    assert telemetry.classify_client(generic_plugin, "mcp", None)[0] == "mcp:plugin"
+
+    # Origin fallback when UA is generic; unknown ?client= values are ignored (bounded cardinality).
+    origin_req = _make_request("/mcp", "client=evil_unbounded_tag", method="POST", headers={"User-Agent": "undici"})
+    assert telemetry.classify_client(origin_req, "mcp", "claude.ai")[0] == "mcp:claude"
+    bare_mcp = _make_request("/mcp", "client=evil_unbounded_tag", method="POST", headers={"User-Agent": "undici"})
+    assert telemetry.classify_client(bare_mcp, "mcp", None)[0] == "mcp:other"
 
 
 def test_route_normalization_and_query_modes():
