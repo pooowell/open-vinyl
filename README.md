@@ -105,7 +105,7 @@ Set `OPENVINYL_REQUIRE_KEYS=1` if you want to require API keys on a private inst
 | `web/` | `openvinyl.dev` Next.js site and `ov` CLI |
 | `site/` | Mintlify documentation and OpenAPI spec |
 | `tests/` | Unit test suite (`uv run --group dev python -m pytest -v`) |
-| `docs/` | Architecture notes, data audit, and field decisions |
+| `docs/` | Data audit and field decisions |
 
 ## Contributing
 
