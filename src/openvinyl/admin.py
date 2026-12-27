@@ -1,4 +1,4 @@
-"""Private admin API for the Open Vinyl Command Center (ops.openvinyl.dev).
+"""Private token-gated admin API for Open Vinyl telemetry and API key management.
 
 All routes live under `/v1/admin/*` with `include_in_schema=False` so they never appear
 in the public OpenAPI specification or documentation. Every endpoint fails closed unless

@@ -1,7 +1,7 @@
 # Open Vinyl — Design System & Brand Guidelines
 
 > **Single source of truth for brand assets, color tokens, typography, voice, and UI patterns across Open Vinyl (`openvinyl.dev`, `docs.openvinyl.dev`, and `brand-kit/`).**
-> Read this file before designing, creating, or modifying any page, component, doc theme, copy, or brand asset in `open-vinyl`. Keep visual and tonal alignment with sibling consumer app [`cr8d`](../vinyl-destination/DESIGN.md) under **Tiny Portal LLC**.
+> Read this file before designing, creating, or modifying any page, component, doc theme, copy, or brand asset in `open-vinyl`. Keep visual and tonal alignment with sibling consumer app [`cr8d`](https://cr8d.app) under **Tiny Portal LLC**.
 
 ---
 
@@ -58,7 +58,7 @@
 - **Default `<title>`:** `open vinyl — vinyl record api` (all-lowercase Tiny Portal LLC standard; subpage template: `%s · open vinyl`; Mintlify docs site name: `open vinyl docs`).
 - **Catalog Sources:** Built from **Discogs** and **MusicBrainz** CC0 open data, with linked **Cover Art Archive** artwork. *(Wikidata enrichment is retired — do not advertise Wikidata as an active data source in landing or footer copy.)*
 - **Footer Attribution:** `© 2026 Tiny Portal LLC` (`https://tinyportal.studio`) · `hello@openvinyl.dev` · concise non-affiliation / Cover Art Archive rights-holder notice · links to `Docs`, `Privacy`, `Terms` (keep `cr8d` in the Spotlight section, not in the footer).
-- **Consumer App Spotlight:** Feature **`cr8d`** (`https://cr8d.app`) with its official 2×2 brick mark (never framed with a white outer border) and tagline `share what you spin. a vinyl record collection app.` Never reference legacy *Vinyl Destination* or `vd.openvinyl.dev`.
+- **Consumer App Spotlight:** Feature **`cr8d`** (`https://cr8d.app`) with its official 2×2 brick mark (never framed with a white outer border) and tagline `share what you spin. a vinyl record collection app.`
 - **Voice Rules:** Direct, developer-native, calm, zero hype. Show real requests, real pressings, and exact catalog numbers; strip buzzwords and filler.
 
 ---

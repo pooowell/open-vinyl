@@ -2,7 +2,7 @@ import { ExternalIcon } from "./external-icon";
 
 const CR8D_URL = "https://cr8d.app";
 
-/** Official cr8d 2x2 brick mark (no white outer border, matching vinyl-destination/DESIGN.md). */
+/** Official cr8d 2x2 brick mark (matte #0b0b0b framing, no white outer border). */
 function Cr8dMark({ className = "h-12 w-12" }: { className?: string }) {
   return (
     <svg viewBox="14 12 36 36" fill="none" aria-hidden="true" className={className}>
