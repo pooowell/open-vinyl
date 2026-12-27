@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pooowell/open-vinyl",
+  "title": "Open Vinyl",
+  "description": "Free CC0 vinyl catalog (8.1M pressings, 3.94M albums): barcode, ISRC, runout, and search.",
+  "version": "0.2.0",
+  "websiteUrl": "https://openvinyl.dev",
+  "repository": {
+    "url": "https://github.com/pooowell/open-vinyl",
+    "source": "github",
+    "id": "1462285391"
+  },
+  "icons": [
+    {
+      "src": "https://openvinyl.dev/apple-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["180x180"],
+      "theme": "dark"
+    },
+    {
+      "src": "https://openvinyl.dev/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "dark"
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.openvinyl.dev/mcp"
+    }
+  ]
+}

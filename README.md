@@ -1,13 +1,13 @@
 # Open Vinyl
 
-The open-source API and catalog for vinyl records — built from CC0 open data (Discogs, MusicBrainz, Wikidata) with Cover Art Archive links.
+The open-source API and catalog for vinyl records — built from CC0 open data (Discogs and MusicBrainz) with Cover Art Archive links.
 
 - **8.1M** vinyl pressings grouped into **3.94M** albums (**55.2M** tracks, **1.86M** distinct song ISRCs, **643k+** verified Cover Art Archive `500px`/`1200px` front covers)
 - **Free & anonymous to start:** no account or API key needed (30 req/min, 5,000/day per IP); optional `ov_live_…` keys raise limits
-- **Album-first REST + CLI + MCP:** look up records by barcode (with 1980s WEA 11/12-digit UPC fallback), artist/title, batch text/barcode match (`/v1/albums/match`), song ISRC (`/v1/albums?isrc=`), catalog number, or matrix/runout etching
+- **Album-first REST + CLI + MCP:** look up records by barcode (with 1980s WEA 11/12-digit UPC fallback and `/v1/barcodes/batch`), artist/title, batch text/barcode match (`/v1/albums/match`), song ISRC (`/v1/albums?isrc=`), Spotify album ID (`/v1/albums?spotify_id=`), catalog discovery (`/v1/albums/discover`), catalog number, or matrix/runout etching
 - **Transparent provenance:** source data, derived values (with rule ID and holdout precision), and community contributions are kept strictly separate — nothing scraped, no marketplace prices, no hosted copyrighted artwork
 
-Hosted at **[openvinyl.dev](https://openvinyl.dev)** · API: **`https://api.openvinyl.dev`** · MCP: **`https://api.openvinyl.dev/mcp`** · Docs: **[docs.openvinyl.dev](https://docs.openvinyl.dev)**
+Hosted at **[openvinyl.dev](https://openvinyl.dev)** · API: **`https://api.openvinyl.dev`** · MCP: **`https://api.openvinyl.dev/mcp`** · Docs: **[docs.openvinyl.dev](https://docs.openvinyl.dev)** · Built by **[Tiny Portal LLC](https://tinyportal.studio)** (powering **[cr8d](https://cr8d.app)**)
 
 | Part | Path | What |
 | --- | --- | --- |
@@ -31,8 +31,20 @@ curl "https://api.openvinyl.dev/v1/albums?isrc=USUM71502498,USLIC0601867"
 # Batch match up to 25 queries in one request
 curl "https://api.openvinyl.dev/v1/albums/match?q=Tame+Impala+Currents&q=Fleetwood+Mac+Rumours&per_query=1"
 
-# Connect Claude Code / any MCP client
+# Connect Claude Code / any Streamable HTTP MCP client (11 tools, no key needed)
 claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp
+```
+
+Or add the remote MCP server directly to any JSON MCP client config (Cursor, Claude Desktop, Windsurf, etc.):
+
+```json
+{
+  "mcpServers": {
+    "open-vinyl": {
+      "url": "https://api.openvinyl.dev/mcp"
+    }
+  }
+}
 ```
 
 ## Self-hosting quickstart
@@ -102,5 +114,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, CI requirements, and CC0
 ## Data and license
 
 - **Code:** [Apache-2.0](LICENSE)
-- **Catalog data & API outputs:** [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (built from Discogs monthly XML dumps, MusicBrainz core data, and Wikidata).
+- **Catalog data & API outputs:** [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (built from Discogs monthly XML dumps and MusicBrainz core data).
 - **Cover images:** Linked from the [Cover Art Archive](https://coverartarchive.org/) and never hosted or re-licensed by Open Vinyl; artwork belongs to its respective rights holders.
