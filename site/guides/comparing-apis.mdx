@@ -1,0 +1,48 @@
+---
+title: "Open Vinyl vs. Discogs & MusicBrainz"
+description: "How Open Vinyl compares to the Discogs API and MusicBrainz API — auth, rate limits, album grouping, ISRC lookup, MCP, and when to use each."
+---
+
+Open Vinyl is built from **Discogs** and **MusicBrainz** CC0 open data. It is not a replacement for every feature of either platform — it is a read-only, album-first vinyl catalog API designed for apps, tools, and AI agents that need fast lookups without OAuth flows, scraping, or maintaining a 21 GB database locally.
+
+## Side-by-side comparison
+
+| Capability | Open Vinyl API | Discogs API | MusicBrainz API |
+|---|---|---|---|
+| **Authentication** | None required (`ov_live_…` optional for higher limits) | OAuth 1.0a or personal token for full access/images | User-Agent required; OAuth for writes |
+| **Anonymous rate limit** | 30 req/min, 5,000/day per IP | 25 req/min unauthenticated (60/min authenticated) | 1 req/sec per IP |
+| **Scope** | Vinyl records only (8.12M pressings, 3.94M albums) | All physical/digital formats + marketplace | All music formats, works, recordings, relationships |
+| **Album-first grouping** | Yes — masters + algorithmic grouping (`m…` / `g…` / `r…`) | Separate master vs. individual release endpoints | Release groups + releases |
+| **Barcode lookup** | Single + batch (`POST /v1/barcodes/batch`, 1980s WEA UPC fallback) | Search endpoint (`barcode=` parameter) | Lucene search (`barcode:`) |
+| **Matrix / runout lookup** | Dedicated `/v1/search?runout=` + facet filtering | Text search | Not a primary focus |
+| **Song ISRC / Spotify → vinyl** | Batch `/v1/albums?isrc=` (50/call) & `?spotify_id=` (50/call) | No native ISRC or Spotify bridge | Recording ISRC lookup (1 req/sec; not vinyl-filtered) |
+| **MCP server for AI agents** | Hosted Streamable HTTP (`/mcp`, 11 tools, no key) | Community wrappers only | Community wrappers only |
+| **Data license** | CC0 1.0 (code Apache-2.0); linked CAA artwork | Monthly dumps CC0; live API subject to Discogs ToS | Core data CC0; linked Cover Art Archive |
+| **Self-hostable** | Yes (`uv run openvinyl` + Postgres 16) | No (build your own pipeline from monthly XML dumps) | Yes (official replication Docker stack) |
+
+## When to use Open Vinyl
+
+- **Vinyl collection & scanning apps** that need barcode, catalog number, or runout lookup with album-first grouping and pressing facets.
+- **Streaming-to-vinyl workflows** that map Spotify playlists, Spotify album IDs, or song ISRCs to physical vinyl releases in batch.
+- **Browser & serverless apps** that want open CORS (`*`), zero OAuth proxy setup, and predictable JSON responses.
+- **AI agents & MCP clients** (Claude, Cursor, Windsurf) that need a zero-auth remote MCP server for vinyl records.
+- **Open-data & self-hosted projects** that want a reproducible Apache-2.0 pipeline over monthly Discogs + MusicBrainz CC0 dumps instead of writing XML parsers from scratch.
+
+## When to use the Discogs API directly
+
+Use the official [Discogs API](https://www.discogs.com/developers/) when your app needs:
+
+- **Marketplace data** — live listings, seller inventory, price suggestions, or sales history (Open Vinyl intentionally excludes marketplace prices).
+- **User accounts** — reading or modifying a user's existing Discogs collection, wantlist, or seller orders.
+- **Real-time edits** — newly submitted releases from the last few hours or days (Open Vinyl refreshes on the monthly Discogs + MusicBrainz dump cycle).
+
+## When to use the MusicBrainz API directly
+
+Use the official [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) when your app needs:
+
+- **Non-vinyl formats** — CDs, cassettes, digital-only releases, or classical works/recordings.
+- **Deep entity graphs** — full producer/engineer relationships, labels, areas, and acoustic/recording metadata beyond vinyl pressings.
+
+## Transparent provenance
+
+Every field in Open Vinyl keeps its source separate: raw Discogs and MusicBrainz values, derived fields with rule IDs and holdout precision, and community contributions. See [Data sources](/concepts/data-sources) for full coverage numbers.

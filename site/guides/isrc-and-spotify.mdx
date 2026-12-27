@@ -1,0 +1,70 @@
+---
+title: "Map Spotify & ISRCs to vinyl"
+description: "Resolve song ISRCs and Spotify album IDs or URLs to physical vinyl records in batch using Open Vinyl's CC0 MusicBrainz bridge."
+---
+
+If you are building a playlist-to-vinyl tool, a listening-history matcher, or a music discovery app, Open Vinyl resolves digital streaming identifiers directly to vinyl albums — no scraping and no API key needed.
+
+Under the hood, Open Vinyl links **1.86M distinct song ISRCs** and **Spotify album URLs** from MusicBrainz CC0 data onto Discogs vinyl album groups.
+
+## 1. Resolve song ISRCs to vinyl albums
+
+Pass 1 to 50 comma-separated ISRCs to `GET /v1/albums?isrc=...`. Each result returns the MusicBrainz recording ID, track title, and matching vinyl album cards.
+
+```bash
+curl "https://api.openvinyl.dev/v1/albums?isrc=USUM71502498,USLIC0601867"
+```
+
+```json
+{
+  "query": { "isrc": ["USUM71502498", "USLIC0601867"] },
+  "count": 2,
+  "results": [
+    {
+      "isrc": "USUM71502498",
+      "recording_mbid": "b5e1e12f-8832-4ba4-b772-de15e2db2009",
+      "track_title": "Alright",
+      "albums": [
+        {
+          "id": "m810214",
+          "artist": "Kendrick Lamar",
+          "title": "To Pimp A Butterfly",
+          "year": 2015,
+          "release_type": "album",
+          "vinyl_versions": 29
+        }
+      ]
+    }
+  ]
+}
+```
+
+<Tip>
+ISRC lookup works across any streaming service that exposes track ISRCs (Spotify, Apple Music, Tidal, Qobuz, or local ID3 tags).
+</Tip>
+
+## 2. Resolve Spotify album IDs or URLs
+
+Pass 1 to 50 Spotify album IDs (or full `https://open.spotify.com/album/...` URLs) to `GET /v1/albums?spotify_id=...`:
+
+```bash
+curl "https://api.openvinyl.dev/v1/albums?spotify_id=6zTAW5oRuOmxJuUHhcQope"
+```
+
+Every album card returned by `GET /v1/albums/{id}` also includes `ids.spotify` and `links.spotify` whenever a CC0 Spotify link exists in MusicBrainz, so you can link back to Spotify without extra API calls.
+
+## 3. Fall back to batch text match
+
+Not every track or indie release has an ISRC or Spotify URL linked in MusicBrainz yet. For misses, fall back to `GET /v1/albums/match` (up to 25 queries per request):
+
+```bash
+curl "https://api.openvinyl.dev/v1/albums/match?q=Tame+Impala+Currents&q=Fleetwood+Mac+Rumours&per_query=1"
+```
+
+## Recommended pipeline
+
+1. **Batch by ISRC or Spotify album ID** first (exact, deterministic matches — up to 50 per request).
+2. **Fall back to `/v1/albums/match`** for any unmatched `"Artist Album"` pairs (up to 25 per request).
+3. **Fetch pressing details** with `GET /v1/albums/{id}/pressings` if you need specific country, year, label, or barcode editions.
+
+The same workflow is available to AI agents via the `lookup_isrc`, `lookup_spotify_albums`, and `batch_match_albums` tools on the [MCP server](/guides/agents).

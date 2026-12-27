@@ -36,6 +36,8 @@
               "guides/agents",
               "guides/cli",
               "guides/identify-a-record",
+              "guides/isrc-and-spotify",
+              "guides/comparing-apis",
               "guides/contributions"
             ]
           }

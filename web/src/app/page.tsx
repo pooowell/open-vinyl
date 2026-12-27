@@ -16,6 +16,8 @@ const JSON_LD = {
     "Free vinyl record API. Look up vinyl records by barcode, catalog number, runout, ISRC, or artist across 8.1 million pressings.",
   url: "https://openvinyl.dev",
   documentation: "https://docs.openvinyl.dev",
+  termsOfService: "https://openvinyl.dev/terms",
+  sameAs: "https://github.com/pooowell/open-vinyl",
   provider: { "@type": "Organization", name: "Tiny Portal LLC", url: "https://tinyportal.studio" },
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
