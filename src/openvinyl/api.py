@@ -47,10 +47,10 @@ from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask, BackgroundTasks
 
-from openvinyl import admin, db, telemetry
+from openvinyl import __version__, admin, db, telemetry
 from openvinyl.keys import RateLimiter
 
-app = FastAPI(title="Open Vinyl API", version="0.2.0",
+app = FastAPI(title="Open Vinyl API", version=__version__,
               description="Open catalog of vinyl albums and pressings built from Discogs (CC0), MusicBrainz (CC0), "
                           "and Cover Art Archive links.")
 
@@ -1579,8 +1579,11 @@ def health() -> dict[str, Any]:
         if latest_finish
         else None
     )
+    commit_sha = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()[:7] or None
     return {
         "status": "ok",
+        "version": __version__,
+        "commit": commit_sha,
         "albums": albums_n,
         "pressings": pressings_n,
         "covers_indexed": covers_n,

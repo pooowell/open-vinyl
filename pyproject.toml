@@ -1,6 +1,6 @@
 [project]
 name = "openvinyl"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open-source vinyl catalog, identification and grading platform built on open data."
 readme = "README.md"
 license = "Apache-2.0"
