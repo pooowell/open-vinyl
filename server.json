@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.pooowell/open-vinyl",
+  "name": "dev.openvinyl/open-vinyl",
   "title": "Open Vinyl",
   "description": "Free CC0 vinyl catalog (8.1M pressings, 3.94M albums): barcode, ISRC, runout, and search.",
   "version": "0.2.0",
