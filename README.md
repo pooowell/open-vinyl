@@ -12,8 +12,8 @@ Hosted at **[openvinyl.dev](https://openvinyl.dev)** · API: **`https://api.open
 | Part | Path | What |
 | --- | --- | --- |
 | API & Pipeline | [`src/openvinyl/`](src/openvinyl/) | FastAPI REST API, Streamable HTTP MCP server, loaders, catalog builder, blue/green publisher |
-| Website | [`web/`](web/) | Next.js landing page (`openvinyl.dev`) and POSIX `ov` CLI installer |
 | Docs | [`site/`](site/) | Mintlify guides and API reference generated from `site/api-reference/openapi.json` |
+| Plugins | [`plugins/open-vinyl/`](plugins/open-vinyl/) | Multi-harness AI agent plugin bundle (Agent Plugins, Antigravity, Claude Code, Cursor, Codex) |
 | Refresh DAG | [`.github/workflows/refresh-catalog.yml`](.github/workflows/refresh-catalog.yml) | Public, secret-free reusable 5-node GitHub Actions catalog refresh workflow |
 
 ## Try the hosted API (no key needed)
@@ -102,10 +102,9 @@ Set `OPENVINYL_REQUIRE_KEYS=1` if you want to require API keys on a private inst
 | `src/openvinyl/sql/` | Catalog build, derived fields, and audit SQL |
 | `db/migrations/` | Numbered SQL migrations (`0001`–`0015`), applied in order |
 | `app.py`, `vercel.json` | Serverless Vercel Functions entrypoint (Python 3.12, Fluid Compute) |
-| `web/` | `openvinyl.dev` Next.js site and `ov` CLI |
 | `site/` | Mintlify documentation and OpenAPI spec |
+| `plugins/open-vinyl/` | Multi-harness AI agent plugin manifests and skill |
 | `tests/` | Unit test suite (`uv run --group dev python -m pytest -v`) |
-| `docs/` | Data audit and field decisions |
 
 ## Contributing
 
