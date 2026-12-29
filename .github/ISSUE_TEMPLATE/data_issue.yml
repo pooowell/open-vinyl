@@ -1,0 +1,28 @@
+name: Catalog / Matching Issue
+description: Report a wrong barcode match, missing pressing link, album grouping bug, or derived-field issue
+labels: ["data"]
+body:
+  - type: input
+    id: query
+    attributes:
+      label: Query or Identifier
+      description: Barcode, album ID (m…/g…/r…), Discogs release ID, ISRC, Spotify ID, or runout etching
+      placeholder: "e.g. barcode=093624952176 or album m114267"
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual API Response
+      description: What Open Vinyl currently returns (a short snippet is enough).
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Result & Upstream Source
+      description: What should be returned, with the matching Discogs release/master or MusicBrainz release-group URL if known.
+    validations:
+      required: true

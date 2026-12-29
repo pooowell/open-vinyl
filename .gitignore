@@ -1,8 +1,13 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.DS_Store
+dist/
+*.egg-info/
+.vercel
 .env
+.env*
+!.env.example
 data/*
 !data/.gitkeep
-.vercel
-.env*

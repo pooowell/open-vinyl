@@ -22,9 +22,10 @@ Use the `open-vinyl` MCP server (`https://api.openvinyl.dev/mcp`, read-only, no 
 4. **Narrowing to an exact pressing:**
    - If the user has codes read off the record (catalog number or any fragment of the matrix/runout etching), call `find_pressings_by_code`.
    - Otherwise call `list_pressings` on the album ID (`m…`, `g…`, or `r…`) and inspect the returned `facets` (`country`, `year`, `label`, `format`, `plant`) to ask the single most informative narrowing question.
-5. **Full details & tracklist:**
-   - Album overview + optional main vinyl tracklist + Spotify/Discogs/MusicBrainz links: call `get_album` (`include_tracklist=true`).
-   - Full pressing metadata, runouts, manufacturing, tracklist, derived rules, and source provenance: call `get_pressing` with a Discogs release ID.
+5. **Full details, batch hydration & catalog traversal:**
+   - Album overview + optional main vinyl tracklist + Spotify/Discogs/MusicBrainz links: call `get_album` (`include_tracklist=true`) or `batch_get_albums` (up to 100 IDs).
+   - Full pressing metadata, runouts, manufacturing, tracklist, derived rules, and source provenance: call `get_pressing` or `batch_get_pressings` (up to 100 Discogs release IDs).
+   - Artist discographies and record label catalogs: call `search_artists` → `get_artist` / `list_artist_albums`, or `search_labels` → `get_label` / `list_label_pressings`.
 
 ## Data Notes
 

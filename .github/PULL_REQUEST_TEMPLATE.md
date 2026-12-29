@@ -4,13 +4,13 @@
 ## Real Data / API Examples (Before → After)
 <!-- Concrete requests, JSON payloads, SQL rows, or CLI output showing actual behavior changes -->
 
-## Linked Initiative / Issue
-<!-- e.g. INI-01, INI-02 -->
+## Related Issue
+<!-- e.g. Closes #123 -->
 
 ## Verification
-- [ ] `uv run pytest -v` passes
-- [ ] `site/api-reference/openapi.json` regenerated if API routes/params changed
-- [ ] Verified in staging / QA before merging to `main`
+- [ ] `uv run --group dev python -m pytest -v` passes
+- [ ] `site/api-reference/openapi.json` regenerated if API routes or schemas changed (`uv run openvinyl openapi`)
+- [ ] Migration tested cleanly if `db/migrations/` changed
 
 ## Rollback / Migration Notes
 <!-- Any DB migrations, new env vars, or breaking changes? -->

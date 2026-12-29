@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a bug in the REST API, MCP server, CLI, or ingestion pipeline
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - REST API (api.openvinyl.dev)
+        - MCP Server (/mcp)
+        - Python CLI / Ingestion Pipeline
+        - Self-hosting / Docker / Migrations
+        - Documentation (docs.openvinyl.dev)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Include the exact curl command, MCP tool call, or CLI command and response (redact any API key).
+      render: bash
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment (optional)
+      description: Hosted API or self-hosted? Python/Postgres version, MCP client (Claude Code, Cursor, etc.).

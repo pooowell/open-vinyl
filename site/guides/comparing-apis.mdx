@@ -16,7 +16,7 @@ Open Vinyl is built from **Discogs** and **MusicBrainz** CC0 open data. It is no
 | **Barcode lookup** | Single + batch (`POST /v1/barcodes/batch`, 1980s WEA UPC fallback) | Search endpoint (`barcode=` parameter) | Lucene search (`barcode:`) |
 | **Matrix / runout lookup** | Dedicated `/v1/search?runout=` + facet filtering | Text search | Not a primary focus |
 | **Song ISRC / Spotify → vinyl** | Batch `/v1/albums?isrc=` (50/call) & `?spotify_id=` (50/call) | No native ISRC or Spotify bridge | Recording ISRC lookup (1 req/sec; not vinyl-filtered) |
-| **MCP server for AI agents** | Hosted Streamable HTTP (`/mcp`, 11 tools, no key) | Community wrappers only | Community wrappers only |
+| **MCP server for AI agents** | Hosted Streamable HTTP (`/mcp`, 19 tools, no key) | Community wrappers only | Community wrappers only |
 | **Data license** | CC0 1.0 (code Apache-2.0); linked CAA artwork | Monthly dumps CC0; live API subject to Discogs ToS | Core data CC0; linked Cover Art Archive |
 | **Self-hostable** | Yes (`uv run openvinyl` + Postgres 16) | No (build your own pipeline from monthly XML dumps) | Yes (official replication Docker stack) |
 

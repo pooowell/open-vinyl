@@ -1,9 +1,20 @@
 [project]
 name = "openvinyl"
 version = "0.2.0"
-description = "Open-source vinyl catalog, identification and grading platform built on open data."
+description = "Open-source vinyl catalog API, MCP server, and CC0 data pipeline built from Discogs and MusicBrainz."
 readme = "README.md"
 license = "Apache-2.0"
+authors = [{ name = "Tiny Portal LLC", email = "hello@openvinyl.dev" }]
+keywords = ["vinyl", "music", "discogs", "musicbrainz", "mcp", "fastapi", "open-data", "cc0"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Sound/Audio",
+]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.163.1",
@@ -13,6 +24,13 @@ dependencies = [
     "python-multipart>=0.0.34",
     "uvicorn[standard]>=0.54.0",
 ]
+
+[project.urls]
+Homepage = "https://openvinyl.dev"
+Documentation = "https://docs.openvinyl.dev"
+Repository = "https://github.com/pooowell/open-vinyl"
+Issues = "https://github.com/pooowell/open-vinyl/issues"
+Changelog = "https://github.com/pooowell/open-vinyl/releases"
 
 [project.scripts]
 openvinyl = "openvinyl.cli:main"

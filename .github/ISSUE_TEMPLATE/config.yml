@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Show-and-Tell
+    url: https://github.com/pooowell/open-vinyl/discussions
+    about: Ask questions, share what you're building with Open Vinyl, or discuss ideas.
+  - name: Documentation
+    url: https://docs.openvinyl.dev
+    about: Browse REST guides, MCP setup, and the interactive OpenAPI 3.1 reference.
+  - name: Report a Security Vulnerability
+    url: https://github.com/pooowell/open-vinyl/security/advisories/new
+    about: Privately disclose security vulnerabilities (do not open a public issue).
