@@ -9,6 +9,7 @@ per-IP brute-force throttling on failed attempts.
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import threading
 import time
@@ -127,6 +128,303 @@ def _invalidate_key_cache() -> None:
         pass
 
 
+_MCP_DISPLAY_NAMES: dict[str, str] = {
+    "mcp:claude": "Claude (MCP)",
+    "mcp:chatgpt": "ChatGPT (MCP)",
+    "mcp:codex": "Codex (MCP)",
+    "mcp:antigravity": "Antigravity (MCP)",
+    "mcp:muse": "Muse (MCP)",
+    "mcp:cursor": "Cursor (MCP)",
+    "mcp:vscode": "VS Code / Copilot (MCP)",
+    "mcp:windsurf": "Windsurf (MCP)",
+    "mcp:cline": "Cline (MCP)",
+    "mcp:zed": "Zed (MCP)",
+    "mcp:directory": "MCP Directory",
+    "mcp:plugin": "Agent Plugin (MCP)",
+    "mcp:other": "MCP Client",
+}
+
+
+_PROBER_UA_TOKENS = (
+    "bot",
+    "crawler",
+    "spider",
+    "scraper",
+    "uptime",
+    "liveness",
+    "prober",
+    "healthcheck",
+    "sentineloracle",
+    "mcpbeat",
+    "contextdog",
+    "glama",
+    "ahrefs",
+    "semrush",
+)
+
+_GENERIC_UA_PREFIXES = frozenset({
+    "mozilla",
+    "curl",
+    "python",
+    "python-httpx",
+    "python-requests",
+    "python-urllib",
+    "node",
+    "undici",
+    "axios",
+    "got",
+    "go-http-client",
+    "okhttp",
+    "java",
+    "ruby",
+    "php",
+    "wget",
+    "httpie",
+    "postmanruntime",
+    "insomnia",
+    "apache-httpclient",
+    "libwww-perl",
+    "dalvik",
+    "cfnetwork",
+})
+
+_UA_APP_RE = re.compile(r"^([A-Za-z][A-Za-z0-9._-]{1,40})(?:/[^\s;()]+)?")
+_UA_URL_RE = re.compile(r"https?://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+
+def _is_prober_or_bot(client_family: str, ua_short: str) -> bool:
+    if client_family in ("bot", "mcp:directory"):
+        return True
+    low = ua_short.lower()
+    return any(tok in low for tok in _PROBER_UA_TOKENS)
+
+
+def _extract_ua_app(ua_short: str) -> tuple[str, str | None] | None:
+    """Extract self-identifying app name + optional host from UAs like `Musicroma/1.0 (+https://musicroma.com)`."""
+    if not ua_short:
+        return None
+    m = _UA_APP_RE.match(ua_short.strip())
+    if not m:
+        return None
+    name = m.group(1)
+    if name.lower() in _GENERIC_UA_PREFIXES:
+        return None
+    url_match = _UA_URL_RE.search(ua_short)
+    host = url_match.group(1).lower() if url_match else None
+    return name, host
+
+
+def _classify_consumer_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Map a grouped telemetry row to a human-readable service/consumer identity."""
+    key_id = row.get("key_id")
+    key_name = (row.get("key_name") or "").strip()
+    key_prefix = (row.get("key_prefix") or "").strip()
+    dev_name = (row.get("developer_name") or "").strip()
+    email = (row.get("developer_email") or "").strip()
+    plan = (row.get("plan") or "").strip()
+    client_family = (row.get("client_family") or "other").strip()
+    origin_host = (row.get("origin_host") or "").strip()
+    ua_short = (row.get("user_agent_short") or "").strip()
+    label = (row.get("label") or "").strip()
+
+    low_haystack = " ".join((key_name, dev_name, email, origin_host, label, client_family, ua_short)).lower()
+    if "cr8d" in low_haystack:
+        subtitle_parts = ["Tiny Portal · cr8d.app"]
+        if key_prefix:
+            subtitle_parts.append(f"{key_prefix}…")
+        return {
+            "consumer_id": "service:cr8d",
+            "name": "cr8d",
+            "kind": "first_party",
+            "subtitle": " · ".join(subtitle_parts),
+            "plan": plan or "partner",
+            "match_type": None,
+            "match_value": None,
+        }
+
+    if origin_host and (origin_host == "openvinyl.dev" or origin_host.endswith(".openvinyl.dev")) and key_id is None:
+        return {
+            "consumer_id": f"first_party:{origin_host}",
+            "name": "Open Vinyl Web" if origin_host == "openvinyl.dev" else origin_host,
+            "kind": "first_party",
+            "subtitle": origin_host,
+            "plan": None,
+            "match_type": None,
+            "match_value": None,
+        }
+
+    if key_id is not None:
+        display = dev_name or key_name or email or f"API Key #{key_id}"
+        sub_parts = [p for p in (key_name if key_name != display else "", email, f"{key_prefix}…" if key_prefix else "") if p]
+        return {
+            "consumer_id": f"key:{key_id}",
+            "name": display,
+            "kind": "api_key",
+            "subtitle": " · ".join(sub_parts) or f"Key #{key_id}",
+            "plan": plan or "free",
+            "match_type": None,
+            "match_value": None,
+        }
+
+    if label:
+        return {
+            "consumer_id": f"label:{label.lower()}",
+            "name": label,
+            "kind": "labeled",
+            "subtitle": origin_host or client_family,
+            "plan": None,
+            "match_type": "origin_host" if origin_host else None,
+            "match_value": origin_host or None,
+        }
+
+    # Catch MCP liveness monitors, directory crawlers, and bots (including historical rows).
+    if _is_prober_or_bot(client_family, ua_short):
+        app_info = _extract_ua_app(ua_short)
+        bot_name = app_info[0] if app_info else "Bots & Probers"
+        bot_host = app_info[1] if app_info else None
+        return {
+            "consumer_id": f"bot:{bot_name.lower()}",
+            "name": bot_name,
+            "kind": "bot",
+            "subtitle": f"Liveness / directory bot{f' · {bot_host}' if bot_host else ''}",
+            "plan": None,
+            "match_type": None,
+            "match_value": None,
+        }
+
+    if client_family.startswith("mcp:"):
+        return {
+            "consumer_id": client_family,
+            "name": _MCP_DISPLAY_NAMES.get(client_family, client_family),
+            "kind": "mcp",
+            "subtitle": origin_host or "Model Context Protocol",
+            "plan": None,
+            "match_type": None,
+            "match_value": None,
+        }
+
+    if client_family == "ov-cli":
+        return {
+            "consumer_id": "cli:ov",
+            "name": "Open Vinyl CLI",
+            "kind": "cli",
+            "subtitle": "Command-line client",
+            "plan": None,
+            "match_type": None,
+            "match_value": None,
+        }
+
+    # Self-identifying external app via User-Agent (e.g. `Musicroma/1.0 (+https://musicroma.com)`).
+    app_info = _extract_ua_app(ua_short)
+    if app_info:
+        app_name, app_host = app_info
+        return {
+            "consumer_id": f"app:{app_name.lower()}",
+            "name": app_name,
+            "kind": "external_app",
+            "subtitle": f"{app_host} · unkeyed app" if app_host else "Self-identified external app (no API key)",
+            "plan": None,
+            "match_type": "origin_host" if origin_host else None,
+            "match_value": origin_host or None,
+        }
+
+    if origin_host:
+        return {
+            "consumer_id": f"origin:{origin_host}",
+            "name": origin_host,
+            "kind": "web",
+            "subtitle": f"Web origin · {client_family}",
+            "plan": None,
+            "match_type": "origin_host",
+            "match_value": origin_host,
+        }
+
+    fam_label = {
+        "curl": "cURL",
+        "python": "Python HTTP",
+        "node": "Node / Server",
+        "go": "Go HTTP",
+        "browser": "Direct Browser",
+        "empty": "No User-Agent",
+    }.get(client_family, client_family or "Other")
+    return {
+        "consumer_id": f"anon:{client_family}",
+        "name": f"Anonymous · {fam_label}",
+        "kind": "anonymous",
+        "subtitle": "Unauthenticated direct requests",
+        "plan": None,
+        "match_type": None,
+        "match_value": None,
+    }
+
+
+def _aggregate_consumers(raw_rows: list[dict[str, Any]], total_requests: int) -> list[dict[str, Any]]:
+    merged: dict[str, dict[str, Any]] = {}
+    for row in raw_rows:
+        reqs = int(row.get("requests") or 0)
+        if reqs <= 0:
+            continue
+        ident = _classify_consumer_row(row)
+        cid = ident["consumer_id"]
+        errs = int(row.get("errors") or 0)
+        limited = int(row.get("limited") or 0)
+        callers = int(row.get("callers") or 0)
+        avg_ms = int(row.get("avg_ms") or 0)
+        last_seen = row.get("last_seen")
+        top_route = row.get("top_route")
+
+        if cid not in merged:
+            merged[cid] = {
+                **ident,
+                "requests": reqs,
+                "errors": errs,
+                "limited": limited,
+                "callers": callers,
+                "_dur_sum": avg_ms * reqs,
+                "last_seen": last_seen,
+                "top_route": top_route,
+                "_top_route_reqs": reqs,
+            }
+        else:
+            cur = merged[cid]
+            cur["requests"] += reqs
+            cur["errors"] += errs
+            cur["limited"] += limited
+            cur["callers"] += callers
+            cur["_dur_sum"] += avg_ms * reqs
+            if last_seen and (cur["last_seen"] is None or last_seen > cur["last_seen"]):
+                cur["last_seen"] = last_seen
+            if top_route and reqs > cur["_top_route_reqs"]:
+                cur["top_route"] = top_route
+                cur["_top_route_reqs"] = reqs
+            if not cur.get("plan") and ident.get("plan"):
+                cur["plan"] = ident["plan"]
+
+    denom = total_requests or sum(item["requests"] for item in merged.values()) or 1
+    ordered = sorted(merged.values(), key=lambda x: x["requests"], reverse=True)[:12]
+    out: list[dict[str, Any]] = []
+    for item in ordered:
+        reqs = item["requests"]
+        out.append({
+            "consumer_id": item["consumer_id"],
+            "name": item["name"],
+            "kind": item["kind"],
+            "subtitle": item["subtitle"],
+            "plan": item["plan"],
+            "requests": reqs,
+            "share_pct": round((reqs / denom) * 100, 1),
+            "errors": item["errors"],
+            "limited": item["limited"],
+            "callers": item["callers"],
+            "avg_ms": int(round(item["_dur_sum"] / reqs)) if reqs else 0,
+            "last_seen": item["last_seen"],
+            "top_route": item["top_route"],
+            "match_type": item["match_type"],
+            "match_value": item["match_value"],
+        })
+    return out
+
+
 # --------------------------------------------------------------------------- read endpoints
 
 
@@ -169,47 +467,120 @@ def admin_overview(window: str = Query("24h")) -> dict[str, Any]:
 
         if window == "1h":
             series = conn.execute(
-                """select date_trunc('minute', ts) - mod(extract(minute from ts)::int, 5) * interval '1 minute' as ts,
+                """select date_trunc('minute', e.ts) - mod(extract(minute from e.ts)::int, 5) * interval '1 minute' as ts,
                           count(*)::bigint as requests,
-                          count(*) filter (where status_code between 400 and 499 and status_code <> 429)::bigint as status_4xx,
-                          count(*) filter (where status_code = 429)::bigint as status_429,
-                          count(*) filter (where status_code >= 500)::bigint as status_5xx,
-                          count(*) filter (where error_code = 'mcp_tool_error')::bigint as mcp_errors
-                     from ops.api_request_event
-                    where ts >= now() - interval '1 hour'
-                      and surface in ('rest', 'mcp', 'other')
+                          count(*) filter (
+                              where position('cr8d' in lower(
+                                  coalesce(e.client_family, '') || ' ' ||
+                                  coalesce(e.origin_host, '') || ' ' ||
+                                  coalesce(k.name, '') || ' ' ||
+                                  coalesce(d.name, '') || ' ' ||
+                                  coalesce(d.email, '')
+                              )) > 0
+                          )::bigint as cr8d_requests,
+                          count(*) filter (where e.surface = 'rest')::bigint as rest_requests,
+                          count(*) filter (where e.surface = 'mcp')::bigint as mcp_requests,
+                          count(*) filter (where e.status_code between 400 and 499 and e.status_code <> 429)::bigint as status_4xx,
+                          count(*) filter (where e.status_code = 429)::bigint as status_429,
+                          count(*) filter (where e.status_code >= 500)::bigint as status_5xx,
+                          count(*) filter (where e.error_code = 'mcp_tool_error')::bigint as mcp_errors
+                     from ops.api_request_event e
+                     left join account.api_key k on k.id = e.key_id
+                     left join account.developer d on d.id = k.developer_id
+                    where e.ts >= now() - interval '1 hour'
+                      and e.surface in ('rest', 'mcp', 'other')
                     group by 1
                     order by 1"""
             ).fetchall()
         elif window == "30d":
             series = conn.execute(
-                """select date_trunc('day', bucket) as ts,
-                          sum(requests)::bigint as requests,
-                          sum(status_4xx - status_429)::bigint as status_4xx,
-                          sum(status_429)::bigint as status_429,
-                          sum(status_5xx)::bigint as status_5xx,
-                          sum(mcp_errors)::bigint as mcp_errors
-                     from ops.api_rollup_hourly
-                    where bucket >= now() - interval '30 days'
-                      and surface in ('rest', 'mcp', 'other')
+                """with cr8d_keys as (
+                       select k.id
+                         from account.api_key k
+                         join account.developer d on d.id = k.developer_id
+                        where position('cr8d' in lower(coalesce(k.name, '') || ' ' || coalesce(d.name, '') || ' ' || coalesce(d.email, ''))) > 0
+                       union
+                       select distinct key_id
+                         from ops.api_request_event
+                        where key_id is not null
+                          and (client_family = 'cr8d' or position('cr8d' in lower(coalesce(origin_host, ''))) > 0)
+                   )
+                   select date_trunc('day', r.bucket) as ts,
+                          sum(r.requests)::bigint as requests,
+                          coalesce(sum(r.requests) filter (where r.key_id in (select id from cr8d_keys)), 0)::bigint as cr8d_requests,
+                          coalesce(sum(r.requests) filter (where r.surface = 'rest'), 0)::bigint as rest_requests,
+                          coalesce(sum(r.requests) filter (where r.surface = 'mcp'), 0)::bigint as mcp_requests,
+                          sum(r.status_4xx - r.status_429)::bigint as status_4xx,
+                          sum(r.status_429)::bigint as status_429,
+                          sum(r.status_5xx)::bigint as status_5xx,
+                          sum(r.mcp_errors)::bigint as mcp_errors
+                     from ops.api_rollup_hourly r
+                    where r.bucket >= now() - interval '30 days'
+                      and r.surface in ('rest', 'mcp', 'other')
                     group by 1
                     order by 1"""
             ).fetchall()
         else:
             series = conn.execute(
-                """select bucket as ts,
-                          sum(requests)::bigint as requests,
-                          sum(status_4xx - status_429)::bigint as status_4xx,
-                          sum(status_429)::bigint as status_429,
-                          sum(status_5xx)::bigint as status_5xx,
-                          sum(mcp_errors)::bigint as mcp_errors
-                     from ops.api_rollup_hourly
-                    where bucket >= now() - make_interval(hours => %s)
-                      and surface in ('rest', 'mcp', 'other')
+                """with cr8d_keys as (
+                       select k.id
+                         from account.api_key k
+                         join account.developer d on d.id = k.developer_id
+                        where position('cr8d' in lower(coalesce(k.name, '') || ' ' || coalesce(d.name, '') || ' ' || coalesce(d.email, ''))) > 0
+                       union
+                       select distinct key_id
+                         from ops.api_request_event
+                        where key_id is not null
+                          and (client_family = 'cr8d' or position('cr8d' in lower(coalesce(origin_host, ''))) > 0)
+                   )
+                   select r.bucket as ts,
+                          sum(r.requests)::bigint as requests,
+                          coalesce(sum(r.requests) filter (where r.key_id in (select id from cr8d_keys)), 0)::bigint as cr8d_requests,
+                          coalesce(sum(r.requests) filter (where r.surface = 'rest'), 0)::bigint as rest_requests,
+                          coalesce(sum(r.requests) filter (where r.surface = 'mcp'), 0)::bigint as mcp_requests,
+                          sum(r.status_4xx - r.status_429)::bigint as status_4xx,
+                          sum(r.status_429)::bigint as status_429,
+                          sum(r.status_5xx)::bigint as status_5xx,
+                          sum(r.mcp_errors)::bigint as mcp_errors
+                     from ops.api_rollup_hourly r
+                    where r.bucket >= now() - make_interval(hours => %s)
+                      and r.surface in ('rest', 'mcp', 'other')
                     group by 1
                     order by 1""",
                 (hours,),
             ).fetchall()
+
+        consumer_rows = conn.execute(
+            """select e.key_id,
+                      k.name as key_name,
+                      k.prefix as key_prefix,
+                      d.name as developer_name,
+                      d.email as developer_email,
+                      coalesce(d.plan, e.plan) as plan,
+                      e.client_family,
+                      e.origin_host,
+                      case when e.key_id is null then e.user_agent_short else null end as user_agent_short,
+                      coalesce(lh.label, lo.label, la.label) as label,
+                      count(*)::bigint as requests,
+                      count(*) filter (where e.status_code >= 400 or e.error_code = 'mcp_tool_error')::bigint as errors,
+                      count(*) filter (where e.status_code = 429)::bigint as limited,
+                      count(distinct e.caller_hash)::bigint as callers,
+                      coalesce(round(avg(e.duration_ms)), 0)::int as avg_ms,
+                      max(e.ts) as last_seen,
+                      mode() within group (order by e.route) as top_route
+                 from ops.api_request_event e
+                 left join account.api_key k on k.id = e.key_id
+                 left join account.developer d on d.id = k.developer_id
+                 left join ops.caller_label lh on lh.match_type = 'caller_hash' and lh.match_value = e.caller_hash
+                 left join ops.caller_label lo on lo.match_type = 'origin_host' and lo.match_value = e.origin_host
+                 left join ops.caller_label la on la.match_type = 'asn' and la.match_value = e.asn
+                where e.ts >= now() - make_interval(hours => %s)
+                  and e.surface in ('rest', 'mcp')
+                group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+                order by requests desc
+                limit 100""",
+            (hours,),
+        ).fetchall()
 
         top_errors = conn.execute(
             """select status_code, coalesce(error_code, 'unknown') as error_code, route,
@@ -274,6 +645,7 @@ def admin_overview(window: str = Query("24h")) -> dict[str, Any]:
             "total_developers": int(total_keys_row["developers_total"] or 0),
         },
         "series": series,
+        "consumers": _aggregate_consumers(consumer_rows, total),
         "top_errors": [
             {**e, "severity": _severity(int(e["status_code"]), e["error_code"])}
             for e in top_errors

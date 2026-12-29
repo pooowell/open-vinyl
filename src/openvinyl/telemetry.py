@@ -205,8 +205,28 @@ def classify_user_agent(ua: str | None) -> tuple[str, str | None]:
         return "cr8d", short
     if "openvinyl" in low or "ov-cli" in low or low.startswith("ov/"):
         return "ov-cli", short
-    # Catch web crawlers/bots before generic substring checks (e.g. gptbot/claudebot).
-    if any(k in low for k in ("bot", "crawler", "spider", "scraper", "ahrefs", "semrush", "gptbot", "claudebot", "bytespider", "uptime")):
+    # Catch web crawlers, bots, and MCP liveness probers before generic substring checks.
+    if any(
+        k in low
+        for k in (
+            "bot",
+            "crawler",
+            "spider",
+            "scraper",
+            "ahrefs",
+            "semrush",
+            "gptbot",
+            "claudebot",
+            "bytespider",
+            "uptime",
+            "liveness",
+            "prober",
+            "healthcheck",
+            "sentineloracle",
+            "mcpbeat",
+            "contextdog",
+        )
+    ):
         return "bot", short
     for token, family in _MCP_UA_PATTERNS:
         if token in low:

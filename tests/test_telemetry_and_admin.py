@@ -68,6 +68,9 @@ def test_header_parsers_and_ua_classification():
     assert telemetry.classify_user_agent("GPTBot/1.0")[0] == "bot"
     assert telemetry.classify_user_agent("Mozilla/5.0 Chrome/131.0 Safari/537.36")[0] == "browser"
     assert telemetry.classify_user_agent("AhrefsBot/7.0")[0] == "bot"
+    assert telemetry.classify_user_agent("SentinelOracle/0.1 (+https://glimind.com/opt-out; liveness-only, never invokes tools)")[0] == "bot"
+    assert telemetry.classify_user_agent("mcpbeat/0.1 (+https://mcpbeat.com/bot/; liveness check)")[0] == "bot"
+    assert telemetry.classify_user_agent("alalanet-prober/1.0 (+https://alalanet.com/prober)")[0] == "bot"
     assert telemetry.classify_user_agent("")[0] == "empty"
 
     # Per-platform MCP attribution via ?client=, X-OV-Client, Origin, and generic fallback.
@@ -270,7 +273,95 @@ def test_admin_overview_and_key_management_endpoints(monkeypatch):
         if "from account.api_key k" in s and "active_total" in s:
             return _FakeResult(row={"active_total": 4, "all_total": 5, "developers_total": 3})
         if "from ops.api_rollup_hourly" in s:
-            return _FakeResult(rows=[{"ts": now, "requests": 120, "status_4xx": 5, "status_429": 3, "status_5xx": 2, "mcp_errors": 1}])
+            return _FakeResult(rows=[{
+                "ts": now,
+                "requests": 120,
+                "cr8d_requests": 70,
+                "rest_requests": 100,
+                "mcp_requests": 20,
+                "status_4xx": 5,
+                "status_429": 3,
+                "status_5xx": 2,
+                "mcp_errors": 1,
+            }])
+        if "mode() within group" in s:
+            return _FakeResult(rows=[
+                {
+                    "key_id": 1,
+                    "key_name": "cr8d-prod",
+                    "key_prefix": "ov_live_cr8d1234",
+                    "developer_name": "cr8d",
+                    "developer_email": "hello@cr8d.app",
+                    "plan": "partner",
+                    "client_family": "cr8d",
+                    "origin_host": None,
+                    "label": None,
+                    "requests": 70,
+                    "errors": 1,
+                    "limited": 0,
+                    "callers": 1,
+                    "avg_ms": 38,
+                    "last_seen": now,
+                    "top_route": "/v1/albums",
+                },
+                {
+                    "key_id": None,
+                    "key_name": None,
+                    "key_prefix": None,
+                    "developer_name": None,
+                    "developer_email": None,
+                    "plan": "anonymous",
+                    "client_family": "mcp:claude",
+                    "origin_host": "claude.ai",
+                    "user_agent_short": "Claude-MCP-Client/1.0",
+                    "label": None,
+                    "requests": 20,
+                    "errors": 0,
+                    "limited": 0,
+                    "callers": 4,
+                    "avg_ms": 55,
+                    "last_seen": now,
+                    "top_route": "/mcp",
+                },
+                {
+                    "key_id": None,
+                    "key_name": None,
+                    "key_prefix": None,
+                    "developer_name": None,
+                    "developer_email": None,
+                    "plan": "anonymous",
+                    "client_family": "other",
+                    "origin_host": None,
+                    "user_agent_short": "Musicroma/1.0 (+https://musicroma.com)",
+                    "label": None,
+                    "requests": 15,
+                    "errors": 0,
+                    "limited": 0,
+                    "callers": 1,
+                    "avg_ms": 48,
+                    "last_seen": now,
+                    "top_route": "/v1/albums",
+                },
+                {
+                    "key_id": None,
+                    "key_name": None,
+                    "key_prefix": None,
+                    "developer_name": None,
+                    "developer_email": None,
+                    "plan": "anonymous",
+                    "client_family": "other",
+                    "origin_host": None,
+                    "user_agent_short": "SentinelOracle/0.1 (+https://glimind.com/opt-out; liveness-only, never invokes tools)",
+                    "label": None,
+                    "requests": 10,
+                    "errors": 0,
+                    "limited": 0,
+                    "callers": 1,
+                    "avg_ms": 12,
+                    "last_seen": now,
+                    "top_route": "/mcp",
+                },
+            ])
         if "from ops.api_request_event" in s and "limit 6" in s:
             return _FakeResult(rows=[{"status_code": 429, "error_code": "rate_limit_minute", "route": "/v1/albums", "count": 3, "callers": 2, "last_seen": now}])
         if "from ops.ingest_run" in s:
@@ -302,6 +393,15 @@ def test_admin_overview_and_key_management_endpoints(monkeypatch):
     assert body["kpis"]["total_requests"] == 120
     assert body["kpis"]["p95_ms"] == 210
     assert body["health"]["catalog_stale"] is False
+    assert len(body["consumers"]) == 4
+    assert body["consumers"][0]["name"] == "cr8d"
+    assert body["consumers"][0]["kind"] == "first_party"
+    assert body["consumers"][1]["name"] == "Claude (MCP)"
+    assert body["consumers"][1]["kind"] == "mcp"
+    assert body["consumers"][2]["name"] == "Musicroma"
+    assert body["consumers"][2]["kind"] == "external_app"
+    assert body["consumers"][3]["name"] == "SentinelOracle"
+    assert body["consumers"][3]["kind"] == "bot"
 
     # 1h window query must use mod(...) without unescaped %% when executed without params
     ov_1h = client.get("/v1/admin/overview?window=1h", headers=hdr)
