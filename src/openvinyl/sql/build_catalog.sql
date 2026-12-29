@@ -67,10 +67,10 @@ create index on mbrel (release_id);
 analyze mbrel;
 
 -- pressings
-truncate catalog.pressing, catalog.album, catalog.album_isrc, catalog.album_spotify_id;
+truncate catalog.pressing, catalog.album, catalog.album_isrc, catalog.album_spotify_id, catalog.artist, catalog.label;
 insert into catalog.pressing (
     release_id, album_id, album_link, album_confidence, album_reason,
-    artist, title, country, year, released, labels, catnos, descriptions,
+    artist, title, country, year, released, labels, label_ids, catnos, descriptions,
     format_text, plants, has_barcode, runout_count, mb_release, mb_release_source
 )
 select a.release_id, a.album_id, a.link, a.confidence, a.reason,
@@ -82,6 +82,7 @@ select a.release_id, a.album_id, a.link, a.confidence, a.reason,
             then left(r.released, 4)::smallint end,
        r.released,
        array(select l.name from discogs.release_label l where l.release_id = r.id order by l.position),
+       array(select l.label_id from discogs.release_label l where l.release_id = r.id order by l.position),
        array(select l.catno from discogs.release_label l where l.release_id = r.id order by l.position),
        array(select distinct d from discogs.release_format f, unnest(f.descriptions) d where f.release_id = r.id),
        (select string_agg(f.text, '; ' order by f.position) from discogs.release_format f
@@ -479,7 +480,50 @@ select distinct on (spotify_id, album_id)
   from sp_links
  order by spotify_id, album_id, prio;
 
+-- Compact vinyl-only artists (only artists appearing on at least one vinyl album)
+with artist_stats as (
+    select aid as id,
+           count(distinct a.id)::int as album_count,
+           coalesce(sum(a.vinyl_versions), 0)::int as pressing_count
+      from catalog.album a,
+           lateral unnest(a.artist_ids) as aid
+     group by aid
+)
+insert into catalog.artist (id, name, name_clean, album_count, pressing_count, urls, search_text)
+select s.id,
+       da.name,
+       coalesce(nullif(btrim(regexp_replace(da.name, '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g')), ''), da.name) as name_clean,
+       s.album_count,
+       s.pressing_count,
+       da.urls,
+       lower(coalesce(nullif(btrim(regexp_replace(da.name, '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g')), ''), da.name))
+  from artist_stats s
+  join discogs.artist da on da.id = s.id;
+
+-- Compact vinyl-only labels (only labels appearing on at least one vinyl pressing)
+with label_stats as (
+    select rl.label_id as id,
+           count(distinct rl.release_id)::int as pressing_count
+      from discogs.release_label rl
+      join catalog.pressing p on p.release_id = rl.release_id
+     where rl.label_id is not null
+     group by rl.label_id
+)
+insert into catalog.label (id, name, name_clean, parent_label_id, parent_label_name, pressing_count, urls, search_text)
+select s.id,
+       dl.name,
+       coalesce(nullif(btrim(regexp_replace(dl.name, '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g')), ''), dl.name) as name_clean,
+       dl.parent_label_id,
+       dl.parent_label_name,
+       s.pressing_count,
+       dl.urls,
+       lower(coalesce(nullif(btrim(regexp_replace(dl.name, '\s+\(\d{1,3}\)(?=$|\s*[,&/+;])', '', 'g')), ''), dl.name))
+  from label_stats s
+  join discogs.label dl on dl.id = s.id;
+
 analyze catalog.pressing;
 analyze catalog.album;
 analyze catalog.album_isrc;
 analyze catalog.album_spotify_id;
+analyze catalog.artist;
+analyze catalog.label;

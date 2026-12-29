@@ -8,6 +8,12 @@ description: "Look up your first vinyl record."
 curl "https://api.openvinyl.dev/v1/albums?barcode=093624952176"
 ```
 
+```ts TypeScript
+const res = await fetch("https://api.openvinyl.dev/v1/albums?barcode=093624952176");
+const data = await res.json();
+console.log(data.match, data.albums[0]?.title, data.albums[0]?.cover);
+```
+
 ```bash CLI
 curl -fsSL https://openvinyl.dev/install.sh | sh
 ov barcode 093624952176
@@ -47,6 +53,24 @@ curl -X POST "https://api.openvinyl.dev/v1/barcodes/batch" \
   -d '{"barcodes":["093624952176","889854626310"],"include_pressings":true}'
 ```
 
+```bash Batch pressings by Discogs ID (up to 100)
+curl -X POST "https://api.openvinyl.dev/v1/pressings/batch" \
+  -H "Content-Type: application/json" \
+  -d '{"ids":[367104,11346765],"include":["tracklist","identifiers"]}'
+```
+
+```bash Batch albums by ID (up to 100)
+curl -X POST "https://api.openvinyl.dev/v1/albums/batch" \
+  -H "Content-Type: application/json" \
+  -d '{"ids":["m10362","m38722"],"include":["tracklist"]}'
+```
+
+```bash Artist & label catalogs
+curl "https://api.openvinyl.dev/v1/labels?q=blue+note"
+curl "https://api.openvinyl.dev/v1/labels/281/pressings?country=US&year_min=1958&year_max=1966"
+curl "https://api.openvinyl.dev/v1/artists/45467/albums?sort=popular&type=album"
+```
+
 ```bash Album + tracklist in one call
 curl "https://api.openvinyl.dev/v1/albums/m10362?include=tracklist"
 ```
@@ -59,5 +83,23 @@ curl "https://api.openvinyl.dev/v1/search?runout=SMAS-1-11163%20F2"
 curl "https://api.openvinyl.dev/v1/me"
 ```
 </CodeGroup>
+
+## Enrich a Discogs CSV export in 10 lines
+
+Standard Discogs collection CSV exports include `release_id` but strip out country, year, genres, styles, barcodes, and tracklists. Chunk those IDs into `POST /v1/pressings/batch` (100 per call):
+
+```ts
+const releaseIds = csvRows.map((row) => Number(row.release_id)).filter(Boolean);
+const enriched = [];
+for (let i = 0; i < releaseIds.length; i += 100) {
+  const res = await fetch("https://api.openvinyl.dev/v1/pressings/batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids: releaseIds.slice(i, i + 100), include: ["identifiers", "tracklist"] }),
+  });
+  const { found } = await res.json();
+  enriched.push(...found);
+}
+```
 
 Next: [Identify a record](/guides/identify-a-record) walks through barcode → album → exact pressing.

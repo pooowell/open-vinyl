@@ -10,12 +10,31 @@ description: "Where the data comes from, what each source adds, and how much of 
 | [Cover Art Archive](https://coverartarchive.org/) | Cover images (linked, never stored; 500px + 1200px) | Owned by the rights holders | 16.3% of albums (643k; 53.3% of top 160k albums) |
 
 <Tip>
-**Use the data for anything**, including commercial use, with no attribution required. Open Vinyl's own additions (album grouping, derived values) are CC0 too. Full terms: [openvinyl.dev/terms](https://openvinyl.dev/terms).
+**Use the data for anything**, including commercial apps and caching/storing looked-up responses in your own database or CDN, with no attribution required. Open Vinyl's own additions (album grouping, derived values) are CC0 too. See [Caching & commercial use](/api-reference/introduction#caching--commercial-use) and [openvinyl.dev/terms](https://openvinyl.dev/terms).
 </Tip>
 
 <Warning>
-Cover images are not CC0. The API links to them and never copies them.
+Cover images are not CC0. The API links to the Cover Art Archive and never proxies or copies them.
 </Warning>
+
+## Loading cover art in Next.js & CSP
+
+Cover Art Archive URLs (`https://coverartarchive.org/...`) redirect to Internet Archive storage hosts (`*.archive.org`). If you use `next/image` or strict Content-Security-Policy headers, allowlist both hosts and enable edge caching:
+
+```ts
+// next.config.ts
+const nextConfig = {
+  images: {
+    minimumCacheTTL: 2592000, // cache optimized covers for 30 days
+    remotePatterns: [
+      { protocol: "https", hostname: "coverartarchive.org" },
+      { protocol: "https", hostname: "*.archive.org" },
+    ],
+  },
+};
+```
+
+For CSP, include `img-src 'self' https://coverartarchive.org https://*.archive.org;`.
 
 ## What's there and what isn't
 

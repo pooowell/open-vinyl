@@ -11,6 +11,8 @@ https://api.openvinyl.dev/mcp
 
 No key needed; the same [rate limits](/api-reference/introduction#rate-limits) apply. Each tool returns the same JSON as the matching REST endpoint.
 
+For coding agents that prefer reading docs directly over HTTP, Open Vinyl also publishes [`https://openvinyl.dev/llms.txt`](https://openvinyl.dev/llms.txt) (concise index + TypeScript/curl snippets), [`https://docs.openvinyl.dev/llms-full.txt`](https://docs.openvinyl.dev/llms-full.txt), and OpenAPI 3.1 at [`https://api.openvinyl.dev/openapi.json`](https://api.openvinyl.dev/openapi.json).
+
 ## Install
 
 <CodeGroup>
@@ -42,10 +44,18 @@ claude mcp add --transport http open-vinyl https://api.openvinyl.dev/mcp
 | `discover_albums` | Browse popular or recent vinyl by release `type` (`album`, `single`, `ep`, `other`), `genre`, `style`, and years | `GET /v1/albums/discover` |
 | `batch_match_albums` | Resolve up to 25 text or `barcode:` queries in one call | `GET /v1/albums/match` |
 | `batch_lookup_barcodes` | Pressing-aware lookup for 1–100 UPC/EAN barcodes in a single call | `POST /v1/barcodes/batch` |
+| `batch_get_albums` | Fetch 1–100 albums by Open Vinyl ID or Discogs master ID (`found` / `not_found`) | `POST /v1/albums/batch` |
+| `batch_get_pressings` | Fetch 1–100 pressings by Discogs release ID (`found` / `not_found`, optional `include`) | `POST /v1/pressings/batch` |
 | `get_album` | One album's details, Spotify/MusicBrainz links, and optional tracklist (`include_tracklist=true`) | `GET /v1/albums/{id}` |
-| `list_pressings` | An album's pressings, filtered (country, year, label, format, plant, catno, runout), with facet counts | `GET /v1/albums/{id}/pressings` |
+| `list_pressings` | An album's pressings, filtered (country, year, label, format, plant, catno, runout, color), with facet counts | `GET /v1/albums/{id}/pressings` |
 | `find_pressings_by_code` | Catalog number, runout etching or barcode | `GET /v1/search` |
 | `get_pressing` | Everything about one pressing | `GET /v1/pressings/{id}` |
+| `search_artists` | Search vinyl artists by name | `GET /v1/artists?q=` |
+| `get_artist` | One artist with album and pressing counts | `GET /v1/artists/{id}` |
+| `list_artist_albums` | Cursor-paginated vinyl discography for an artist | `GET /v1/artists/{id}/albums` |
+| `search_labels` | Search vinyl record labels by name | `GET /v1/labels?q=` |
+| `get_label` | One label with pressing count, parent label, and sublabels | `GET /v1/labels/{id}` |
+| `list_label_pressings` | Cursor-paginated vinyl catalog for a label | `GET /v1/labels/{id}/pressings` |
 
 The server also sends instructions on how to identify a record (barcode first, then narrow with facets), so agents follow the same flow as [Identify a record](/guides/identify-a-record).
 

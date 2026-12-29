@@ -273,13 +273,21 @@ def parse_vercel_geo(request: Request) -> tuple[str | None, str | None, str | No
 _ALBUM_PATH_RE = re.compile(r"^/v1/albums/([^/]+)$")
 _ALBUM_PRESSINGS_RE = re.compile(r"^/v1/albums/([^/]+)/pressings$")
 _PRESSING_PATH_RE = re.compile(r"^/v1/pressings/([^/]+)$")
+_ARTIST_PATH_RE = re.compile(r"^/v1/artists/([^/]+)$")
+_ARTIST_ALBUMS_RE = re.compile(r"^/v1/artists/([^/]+)/albums$")
+_LABEL_PATH_RE = re.compile(r"^/v1/labels/([^/]+)$")
+_LABEL_PRESSINGS_RE = re.compile(r"^/v1/labels/([^/]+)/pressings$")
 _CONTRIB_PATH_RE = re.compile(r"^/v1/contributions/([^/]+)$")
 
 _KNOWN_STATIC_ROUTES = frozenset({
     "/v1/albums",
     "/v1/albums/match",
     "/v1/albums/discover",
+    "/v1/albums/batch",
     "/v1/barcodes/batch",
+    "/v1/pressings/batch",
+    "/v1/artists",
+    "/v1/labels",
     "/v1/identify",
     "/v1/search",
     "/v1/derived/rules",
@@ -315,6 +323,14 @@ def normalize_route(request: Request) -> tuple[str, str]:
         return "rest", "/v1/albums/{album_id}"
     if _PRESSING_PATH_RE.match(path):
         return "rest", "/v1/pressings/{release_id}"
+    if _ARTIST_ALBUMS_RE.match(path):
+        return "rest", "/v1/artists/{artist_id}/albums"
+    if _ARTIST_PATH_RE.match(path):
+        return "rest", "/v1/artists/{artist_id}"
+    if _LABEL_PRESSINGS_RE.match(path):
+        return "rest", "/v1/labels/{label_id}/pressings"
+    if _LABEL_PATH_RE.match(path):
+        return "rest", "/v1/labels/{label_id}"
     if _CONTRIB_PATH_RE.match(path):
         return "rest", "/v1/contributions/{sid}"
     if path.startswith("/v1/"):
@@ -341,8 +357,20 @@ def infer_query_mode(request: Request, route: str, mcp_tool: str | None) -> str 
         return f"discover:{sort[:16]}"
     if route == "/v1/albums/match":
         return "batch_match"
+    if route == "/v1/albums/batch":
+        return "batch_albums"
     if route == "/v1/barcodes/batch":
         return "batch_barcodes"
+    if route == "/v1/pressings/batch":
+        return "batch_pressings"
+    if route == "/v1/artists":
+        return "artist_search" if qp.get("q") else "missing_param"
+    if route == "/v1/artists/{artist_id}/albums":
+        return f"artist_albums:{qp.get('sort', 'popular')[:16]}"
+    if route == "/v1/labels":
+        return "label_search" if qp.get("q") else "missing_param"
+    if route == "/v1/labels/{label_id}/pressings":
+        return f"label_pressings:{qp.get('sort', 'year_asc')[:16]}"
     if route == "/v1/search":
         parts = [k for k in ("barcode", "catno", "runout") if qp.get(k)]
         return "+".join(parts) if parts else "missing_param"

@@ -406,6 +406,50 @@
         }
       }
     },
+    "/v1/albums/batch": {
+      "post": {
+        "tags": [
+          "Albums"
+        ],
+        "summary": "Batch get albums by ID",
+        "description": "Fetch 1 to 100 vinyl albums in a single set-based request by Open Vinyl album ID (`m…`, `g…`, `r…`) or integer Discogs master ID (normalized to `m<id>`). Returns partial results cleanly (`found` + `not_found`) without failing the batch on missing IDs. Pass `include: ['tracklist']` to embed each album's main vinyl tracklist.",
+        "operationId": "batch_albums_v1_albums_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Batch Albums V1 Albums Batch Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/albums/{album_id}": {
       "get": {
         "tags": [
@@ -472,7 +516,7 @@
           "Albums"
         ],
         "summary": "List an album's pressings",
-        "description": "The album's vinyl pressings, filtered by any combination of country, year, label, format, plant, catalog number, and matrix/runout etching. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most (\"Which country does the back say?\").",
+        "description": "The album's vinyl pressings, filtered by any combination of country, year, label, format, plant, catalog number, matrix/runout etching, and colored vinyl flags. `facets` gives the count for each remaining value, so an app can ask the question that narrows the list the most (\"Which country does the back say?\").",
         "operationId": "album_pressings_v1_albums__album_id__pressings_get",
         "parameters": [
           {
@@ -600,6 +644,44 @@
               "title": "Runout"
             },
             "description": "any fragment of a matrix / runout etching (min 2 alphanumeric chars)"
+          },
+          {
+            "name": "colored",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true for colored vinyl pressings, false for standard/unspecified",
+              "title": "Colored"
+            },
+            "description": "true for colored vinyl pressings, false for standard/unspecified"
+          },
+          {
+            "name": "color",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "color keyword in format text, e.g. 'blue', 'splatter', 'clear'",
+              "title": "Color"
+            },
+            "description": "color keyword in format text, e.g. 'blue', 'splatter', 'clear'"
           },
           {
             "name": "limit",
@@ -897,6 +979,50 @@
         }
       }
     },
+    "/v1/pressings/batch": {
+      "post": {
+        "tags": [
+          "Pressings"
+        ],
+        "summary": "Batch get pressings by Discogs release ID",
+        "description": "Fetch 1 to 100 vinyl pressings in a single set-based database pass by Discogs release ID. Returns partial results cleanly (`found` + `not_found`) with normalized pressing fields, parent album metadata (genres, styles, release_type, cover art URLs), and color/edition flags—ideal for importing or enriching Discogs collections and CSV exports without N+1 calls.\n\nDefault responses stay compact; pass `include` with any of `tracklist`, `identifiers`, `manufacturing`, or `derived` to embed deep fields in the same round-trip.",
+        "operationId": "batch_pressings_v1_pressings_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PressingBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Batch Pressings V1 Pressings Batch Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/pressings/{release_id}": {
       "get": {
         "tags": [
@@ -925,6 +1051,585 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Pressing V1 Pressings  Release Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/artists": {
+      "get": {
+        "tags": [
+          "Artists"
+        ],
+        "summary": "Search vinyl artists",
+        "description": "Search artists who have at least one vinyl album in the catalog, ranked by name similarity and album count.",
+        "operationId": "search_artists_v1_artists_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "description": "artist name",
+              "title": "Q"
+            },
+            "description": "artist name"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Search Artists V1 Artists Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/artists/{artist_id}": {
+      "get": {
+        "tags": [
+          "Artists"
+        ],
+        "summary": "Get a vinyl artist",
+        "description": "One artist with total vinyl album count, total pressing count, Discogs link, and album traversal URL. The ID is the Discogs artist ID.",
+        "operationId": "get_artist_v1_artists__artist_id__get",
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Artist Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Artist V1 Artists  Artist Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/artists/{artist_id}/albums": {
+      "get": {
+        "tags": [
+          "Artists"
+        ],
+        "summary": "List an artist's vinyl albums",
+        "description": "Cursor-paginated list of an artist's vinyl albums, filterable by `type` (`album`, `single`, `ep`, `other`), `genre`, `year_min`, and `year_max`, and sortable by `popular` (most vinyl pressings), `year_desc`, or `year_asc`.",
+        "operationId": "artist_albums_v1_artists__artist_id__albums_get",
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Artist Id"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "popular",
+                "year_desc",
+                "year_asc"
+              ],
+              "type": "string",
+              "default": "popular",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "filter by release type(s): album, single, ep, other",
+              "default": [],
+              "title": "Type"
+            },
+            "description": "filter by release type(s): album, single, ep, other"
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "filter by Discogs genre(s), e.g. Jazz, Rock",
+              "default": [],
+              "title": "Genre"
+            },
+            "description": "filter by Discogs genre(s), e.g. Jazz, Rock"
+          },
+          {
+            "name": "year_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year Min"
+            }
+          },
+          {
+            "name": "year_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year Max"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "opaque cursor from the previous response's `next_cursor`",
+              "title": "Cursor"
+            },
+            "description": "opaque cursor from the previous response's `next_cursor`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Artist Albums V1 Artists  Artist Id  Albums Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/labels": {
+      "get": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Search vinyl labels",
+        "description": "Search record labels with at least one vinyl pressing in the catalog, ranked by name similarity and pressing count.",
+        "operationId": "search_labels_v1_labels_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "description": "record label name, e.g. 'Blue Note'",
+              "title": "Q"
+            },
+            "description": "record label name, e.g. 'Blue Note'"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Search Labels V1 Labels Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/labels/{label_id}": {
+      "get": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Get a vinyl label",
+        "description": "One record label with total vinyl pressing count, parent label, sublabels, Discogs link, and pressings traversal URL. The ID is the Discogs label ID.",
+        "operationId": "get_label_v1_labels__label_id__get",
+        "parameters": [
+          {
+            "name": "label_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Label Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Label V1 Labels  Label Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/labels/{label_id}/pressings": {
+      "get": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "List a label's vinyl pressings",
+        "description": "Cursor-paginated list of vinyl pressings released on a label, filterable by `country`, `year`, `year_min`, `year_max`, `format`, `colored`, and `color`, and sortable by `year_asc`, `year_desc`, or `id`.",
+        "operationId": "label_pressings_v1_labels__label_id__pressings_get",
+        "parameters": [
+          {
+            "name": "label_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Label Id"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "year_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year Min"
+            }
+          },
+          {
+            "name": "year_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year Max"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "format descriptions that must all apply, e.g. LP, Reissue",
+              "default": [],
+              "title": "Format"
+            },
+            "description": "format descriptions that must all apply, e.g. LP, Reissue"
+          },
+          {
+            "name": "colored",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true for colored vinyl pressings, false for standard/unspecified",
+              "title": "Colored"
+            },
+            "description": "true for colored vinyl pressings, false for standard/unspecified"
+          },
+          {
+            "name": "color",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "color keyword in format text, e.g. 'blue', 'splatter'",
+              "title": "Color"
+            },
+            "description": "color keyword in format text, e.g. 'blue', 'splatter'"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "year_asc",
+                "year_desc",
+                "id"
+              ],
+              "type": "string",
+              "default": "year_asc",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "opaque cursor from the previous response's `next_cursor`",
+              "title": "Cursor"
+            },
+            "description": "opaque cursor from the previous response's `next_cursor`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Label Pressings V1 Labels  Label Id  Pressings Get"
                 }
               }
             }
@@ -1107,6 +1812,41 @@
   },
   "components": {
     "schemas": {
+      "AlbumBatchRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "description": "1 to 100 Open Vinyl album IDs (m…, g…, r…) or integer Discogs master IDs"
+          },
+          "include": {
+            "items": {
+              "type": "string",
+              "const": "tracklist"
+            },
+            "type": "array",
+            "title": "Include",
+            "description": "optional expansions to include per album (e.g. ['tracklist'])"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "AlbumBatchRequest"
+      },
       "BarcodeBatchRequest": {
         "properties": {
           "barcodes": {
@@ -1244,6 +1984,39 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "PressingBatchRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "description": "1 to 100 Discogs release IDs"
+          },
+          "include": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "tracklist",
+                "identifiers",
+                "manufacturing",
+                "derived"
+              ]
+            },
+            "type": "array",
+            "title": "Include",
+            "description": "optional extra fields to include per pressing ('tracklist', 'identifiers', 'manufacturing', 'derived')"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "PressingBatchRequest"
       },
       "ValidationError": {
         "properties": {

@@ -758,7 +758,7 @@ def test_mcp_tools_declare_read_only_annotations():
 
     server = mcp_server.build(api)
     tools = asyncio.run(server.list_tools())
-    assert len(tools) == 11
+    assert len(tools) == 19
     for tool in tools:
         assert tool.title, f"Tool {tool.name} is missing a human-readable title"
         assert tool.annotations is not None, f"Tool {tool.name} is missing ToolAnnotations"
@@ -772,3 +772,377 @@ def test_mcp_tools_declare_read_only_annotations():
             "idempotentHint": True,
             "openWorldHint": False,
         }
+
+
+def test_batch_pressings_validation_partial_results_and_includes(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+
+    assert client.post("/v1/pressings/batch", json={"ids": []}).status_code == 422
+    assert client.post("/v1/pressings/batch", json={"ids": [0]}).status_code == 422
+    assert client.post("/v1/pressings/batch", json={"ids": [-5]}).status_code == 422
+    assert client.post("/v1/pressings/batch", json={"ids": list(range(1, 102))}).status_code == 422
+    assert client.post("/v1/pressings/batch", json={"ids": [367104], "include": ["bogus"]}).status_code == 422
+
+    executed_sql: list[str] = []
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            executed_sql.append(sql)
+            if "from catalog.pressing where release_id = any" in sql:
+                return _FakeCur([{
+                    "release_id": 367104,
+                    "album_id": "m10362",
+                    "album_link": "discogs_master",
+                    "album_confidence": 1.0,
+                    "artist": "Pink Floyd",
+                    "title": "The Dark Side Of The Moon",
+                    "country": "UK",
+                    "year": 1973,
+                    "released": "1973-03-24",
+                    "labels": ["Harvest"],
+                    "label_ids": [2564],
+                    "catnos": ["SHVL 804"],
+                    "descriptions": ["LP", "Album", "Limited Edition"],
+                    "format_text": "Blue Translucent, 180g",
+                    "plants": ["EMI Records"],
+                    "has_barcode": True,
+                    "runout_count": 2,
+                    "mb_release": "11111111-2222-3333-4444-555555555555",
+                }])
+            if "from catalog.album a where a.id = any" in sql:
+                return _FakeCur([{
+                    "id": "m10362",
+                    "kind": "discogs_master",
+                    "release_type": "album",
+                    "title": "The Dark Side Of The Moon",
+                    "artist": "Pink Floyd",
+                    "artist_ids": [45467],
+                    "year": 1973,
+                    "vinyl_versions": 1200,
+                    "genres": ["Rock"],
+                    "styles": ["Prog Rock"],
+                    "wikidata_genres": [],
+                    "discogs_master_id": 10362,
+                    "main_release_id": 367104,
+                    "mb_release_group": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
+                    "mb_release_group_source": "musicbrainz",
+                    "wikidata_qid": None,
+                    "enwiki_url": None,
+                    "cover_mb_release": None,
+                    "cover_image_id": None,
+                }])
+            if "from discogs.release_track" in sql:
+                return _FakeCur([{"release_id": 367104, "side_pos": "A1", "title": "Speak To Me", "duration": "1:30"}])
+            if "from discogs.release_identifier" in sql:
+                return _FakeCur([{"release_id": 367104, "type": "Matrix / Runout", "value": "SHVL 804 A-2", "description": "Side A"}])
+            if "from musicbrainz.release where gid = any" in sql:
+                return _FakeCur([{"gid": "11111111-2222-3333-4444-555555555555", "barcode": "077774600118"}])
+            if "from discogs.release_company" in sql:
+                return _FakeCur([{"release_id": 367104, "role": "Pressed By", "name": "EMI Records", "id": 99}])
+            if "from derived.pressing_value" in sql:
+                return _FakeCur([{"release_id": 367104, "field": "speed", "value": "33 ⅓ RPM", "rule_id": "speed_lp", "confidence": 0.99, "detail": None}])
+            return _FakeCur([])
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+
+    # Compact default pass: skips heavy sub-tables, deduplicates IDs, returns found + not_found cleanly
+    r_compact = client.post("/v1/pressings/batch", json={"ids": [367104, 999999999, 367104]})
+    assert r_compact.status_code == 200
+    body = r_compact.json()
+    assert body["requested"] == 2
+    assert body["count"] == 1
+    assert body["not_found"] == [999999999]
+    item = body["found"][0]
+    assert item["id"] == 367104
+    assert item["label"] == [{"id": 2564, "name": "Harvest", "catno": "SHVL 804"}]
+    assert item["flags"]["colored_vinyl"] is True
+    assert item["flags"]["limited"] is True
+    assert item["album"]["styles"] == ["Prog Rock"]
+    assert "tracklist" not in item and "identifiers" not in item
+    assert not any("release_track" in s or "release_identifier" in s for s in executed_sql)
+
+    # Full include pass: queries requested expansions + MB barcode fallback
+    r_full = client.post(
+        "/v1/pressings/batch",
+        json={"ids": [367104], "include": ["tracklist", "identifiers", "manufacturing", "derived"]},
+    )
+    assert r_full.status_code == 200
+    full_item = r_full.json()["found"][0]
+    assert full_item["tracklist"] == [{"position": "A1", "title": "Speak To Me", "duration": "1:30"}]
+    assert full_item["identifiers"]["barcodes"] == ["077774600118"]
+    assert full_item["identifiers"]["barcode_source"] == "musicbrainz"
+    assert full_item["manufacturing"][0]["name"] == "EMI Records"
+    assert full_item["derived"][0]["field"] == "speed"
+
+
+def test_batch_albums_validation_normalization_and_tracklist(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+
+    assert client.post("/v1/albums/batch", json={"ids": []}).status_code == 422
+    assert client.post("/v1/albums/batch", json={"ids": ["bad-id"]}).status_code == 422
+    assert client.post("/v1/albums/batch", json={"ids": [True]}).status_code == 422
+    assert client.post("/v1/albums/batch", json={"ids": ["m1"] * 101}).status_code == 422
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            if "from catalog.album a where a.id = any" in sql:
+                return _FakeCur([{
+                    "id": "m10362",
+                    "kind": "discogs_master",
+                    "release_type": "album",
+                    "title": "The Dark Side Of The Moon",
+                    "artist": "Pink Floyd",
+                    "artist_ids": [45467],
+                    "year": 1973,
+                    "vinyl_versions": 1200,
+                    "genres": ["Rock"],
+                    "styles": ["Prog Rock"],
+                    "wikidata_genres": [],
+                    "discogs_master_id": 10362,
+                    "main_release_id": 367104,
+                    "mb_release_group": None,
+                    "mb_release_group_source": None,
+                    "wikidata_qid": None,
+                    "enwiki_url": None,
+                    "cover_mb_release": None,
+                    "cover_image_id": None,
+                }])
+            if "from catalog.album_spotify_id" in sql:
+                return _FakeCur([{"album_id": "m10362", "spotify_id": "4LH4d3cOWNNsVw41Gqt2kv"}])
+            if "from discogs.release_track" in sql:
+                return _FakeCur([{"release_id": 367104, "side_pos": "A1", "title": "Speak To Me", "duration": "1:30"}])
+            return _FakeCur([])
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    r = client.post("/v1/albums/batch", json={"ids": [10362, "M10362", "m999999"], "include": ["tracklist"]})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["requested"] == 2
+    assert body["count"] == 1
+    assert body["not_found"] == ["m999999"]
+    alb = body["found"][0]
+    assert alb["id"] == "m10362"
+    assert alb["artist_ids"] == [45467]
+    assert alb["ids"]["spotify"] == "4LH4d3cOWNNsVw41Gqt2kv"
+    assert alb["tracklist"][0]["title"] == "Speak To Me"
+
+
+def test_artist_and_label_traversal_cursor_pagination_and_filters(monkeypatch):
+    import psycopg
+
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+
+    assert client.get("/v1/artists/0").status_code == 422
+    assert client.get("/v1/labels/0").status_code == 422
+    assert client.get("/v1/artists/45467/albums?year_min=2020&year_max=1990").status_code == 422
+    assert client.get("/v1/artists/45467/albums?cursor=not-valid-base64!!!").status_code == 422
+    assert client.get("/v1/labels/77074/pressings?cursor=not-valid-base64!!!").status_code == 422
+    assert client.get("/v1/albums/m10362/pressings?color=%20%20").status_code == 422
+
+    # Ensure publish.py includes both new catalog tables
+    pub_tables = {t[0] for t in publish.TABLES}
+    assert "catalog.artist" in pub_tables
+    assert "catalog.label" in pub_tables
+
+    seen_sql: list[tuple[str, object]] = []
+
+    class _FakeCur:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchone(self):
+            return self._rows[0] if self._rows else None
+
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def transaction(self):
+            return self
+
+        def execute(self, sql, params=None):
+            seen_sql.append((sql, params))
+            if "from catalog.artist ar" in sql:
+                return _FakeCur([{
+                    "id": 45467, "name": "Pink Floyd", "name_clean": "Pink Floyd",
+                    "album_count": 42, "pressing_count": 3200, "score": 0.95,
+                }])
+            if "from catalog.artist where id" in sql:
+                return _FakeCur([{
+                    "id": 45467, "name": "Pink Floyd", "name_clean": "Pink Floyd",
+                    "album_count": 42, "pressing_count": 3200, "urls": ["https://pinkfloyd.com"],
+                }])
+            if "from catalog.album a" in sql and "artist_ids @>" in sql:
+                return _FakeCur([
+                    {
+                        "id": "m10362", "kind": "discogs_master", "release_type": "album",
+                        "title": "The Dark Side Of The Moon", "artist": "Pink Floyd", "artist_ids": [45467],
+                        "year": 1973, "vinyl_versions": 1200, "genres": ["Rock"], "styles": ["Prog Rock"],
+                        "wikidata_genres": [], "discogs_master_id": 10362, "main_release_id": 367104,
+                        "mb_release_group": None, "mb_release_group_source": None,
+                        "wikidata_qid": None, "enwiki_url": None, "cover_mb_release": None, "cover_image_id": None,
+                    },
+                    {
+                        "id": "m11703", "kind": "discogs_master", "release_type": "album",
+                        "title": "Wish You Were Here", "artist": "Pink Floyd", "artist_ids": [45467],
+                        "year": 1975, "vinyl_versions": 800, "genres": ["Rock"], "styles": ["Prog Rock"],
+                        "wikidata_genres": [], "discogs_master_id": 11703, "main_release_id": 400001,
+                        "mb_release_group": None, "mb_release_group_source": None,
+                        "wikidata_qid": None, "enwiki_url": None, "cover_mb_release": None, "cover_image_id": None,
+                    },
+                ])
+            if "from catalog.label l" in sql:
+                return _FakeCur([{
+                    "id": 77074, "name": "Blue Note", "name_clean": "Blue Note",
+                    "pressing_count": 15000, "parent_label_id": 26126, "parent_label_name": "EMI", "score": 1.0,
+                }])
+            if "from catalog.label where id" in sql:
+                return _FakeCur([{
+                    "id": 77074, "name": "Blue Note", "name_clean": "Blue Note",
+                    "parent_label_id": 26126, "parent_label_name": "EMI",
+                    "pressing_count": 15000, "urls": ["https://bluenote.com"],
+                }])
+            if "where parent_label_id =" in sql:
+                return _FakeCur([{"id": 99999, "name_clean": "Blue Note Classic", "pressing_count": 120}])
+            if "select count(*) as n from catalog.pressing p" in sql:
+                return _FakeCur([{"n": 2}])
+            if "from catalog.pressing p" in sql and "release_label rl" in sql:
+                return _FakeCur([
+                    {
+                        "release_id": 1001, "album_id": "m500", "album_link": "discogs_master", "album_confidence": 1.0,
+                        "artist": "Miles Davis", "title": "Blue Train", "country": "US", "year": 1958, "released": "1958",
+                        "labels": ["Blue Note"], "label_ids": [77074], "catnos": ["BLP 1577"],
+                        "descriptions": ["LP", "Mono"], "format_text": "Blue Vinyl", "plants": [],
+                        "has_barcode": False, "runout_count": 2, "mb_release": None,
+                    },
+                    {
+                        "release_id": 1002, "album_id": "m501", "album_link": "discogs_master", "album_confidence": 1.0,
+                        "artist": "John Coltrane", "title": "Blue Train", "country": "US", "year": 1959, "released": "1959",
+                        "labels": ["Blue Note"], "label_ids": [77074], "catnos": ["BST 81577"],
+                        "descriptions": ["LP", "Stereo"], "format_text": "Blue Translucent", "plants": [],
+                        "has_barcode": False, "runout_count": 2, "mb_release": None,
+                    },
+                ])
+            return _FakeCur([])
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+
+    r_as = client.get("/v1/artists?q=pink+floyd")
+    assert r_as.status_code == 200
+    assert r_as.json()["artists"][0]["id"] == 45467
+    assert "s-maxage=3600" in r_as.headers.get("cache-control", "")
+
+    r_a = client.get("/v1/artists/45467")
+    assert r_a.status_code == 200 and r_a.json()["album_count"] == 42
+
+    r_aa = client.get("/v1/artists/45467/albums?sort=popular&limit=1")
+    assert r_aa.status_code == 200
+    aa_body = r_aa.json()
+    assert aa_body["total"] == 42
+    assert aa_body["count"] == 1
+    assert aa_body["has_more"] is True
+    assert aa_body["next_cursor"] is not None
+    # Passing cursor with mismatched sort fails cleanly with 422
+    assert client.get(f"/v1/artists/45467/albums?sort=year_desc&cursor={aa_body['next_cursor']}").status_code == 422
+    # Passing cursor with matching sort succeeds
+    assert client.get(f"/v1/artists/45467/albums?sort=popular&limit=1&cursor={aa_body['next_cursor']}").status_code == 200
+
+    r_l = client.get("/v1/labels/77074")
+    assert r_l.status_code == 200
+    assert r_l.json()["parent_label"]["id"] == 26126
+    assert r_l.json()["sublabels"][0]["id"] == 99999
+
+    r_lp = client.get("/v1/labels/77074/pressings?country=US&colored=true&color=blue&limit=1")
+    assert r_lp.status_code == 200
+    lp_body = r_lp.json()
+    assert lp_body["total"] == 2
+    assert lp_body["has_more"] is True
+    assert lp_body["next_cursor"] is not None
+    assert lp_body["filters"]["colored"] is True
+    assert lp_body["filters"]["color"] == "blue"
+    assert any("format_text ~*" in sql and "format_text ilike" in sql for sql, _ in seen_sql)
+
+    # Graceful 503 when catalog.artist table is not migrated/published yet
+    class _MissingTableConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            raise psycopg.errors.UndefinedTable('relation "catalog.artist" does not exist')
+
+    monkeypatch.setattr(api, "_conn", lambda: _MissingTableConn())
+    r_503 = client.get("/v1/artists/45467")
+    assert r_503.status_code == 503
+    assert r_503.headers.get("retry-after") == "60"
+
+
+def test_llms_txt_and_new_telemetry_routes(monkeypatch):
+    from openvinyl import telemetry
+
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    client = TestClient(api.app, raise_server_exceptions=False)
+
+    r = client.get("/llms.txt")
+    assert r.status_code == 200
+    assert "text/plain" in r.headers.get("content-type", "")
+    assert "s-maxage=3600" in r.headers.get("cache-control", "")
+    assert "https://api.openvinyl.dev/openapi.json" in r.text
+    assert "/v1/pressings/batch" in r.text
+    assert "CC0" in r.text
+
+    def _fake_req(path: str, qs: str = ""):
+        qp = dict(part.split("=", 1) for part in qs.split("&") if "=" in part)
+        return type("Req", (), {
+            "url": type("U", (), {"path": path})(),
+            "scope": {},
+            "query_params": qp,
+        })()
+
+    assert telemetry.normalize_route(_fake_req("/v1/pressings/batch")) == ("rest", "/v1/pressings/batch")
+    assert telemetry.normalize_route(_fake_req("/v1/albums/batch")) == ("rest", "/v1/albums/batch")
+    assert telemetry.normalize_route(_fake_req("/v1/artists/45467")) == ("rest", "/v1/artists/{artist_id}")
+    assert telemetry.normalize_route(_fake_req("/v1/artists/45467/albums")) == ("rest", "/v1/artists/{artist_id}/albums")
+    assert telemetry.normalize_route(_fake_req("/v1/labels/77074")) == ("rest", "/v1/labels/{label_id}")
+    assert telemetry.normalize_route(_fake_req("/v1/labels/77074/pressings")) == ("rest", "/v1/labels/{label_id}/pressings")
+    assert telemetry.infer_query_mode(_fake_req("/v1/pressings/batch"), "/v1/pressings/batch", None) == "batch_pressings"
+    assert telemetry.infer_query_mode(_fake_req("/v1/albums/batch"), "/v1/albums/batch", None) == "batch_albums"
+    assert telemetry.infer_query_mode(_fake_req("/v1/artists/45467/albums", "sort=year_desc"), "/v1/artists/{artist_id}/albums", None) == "artist_albums:year_desc"
+    assert telemetry.infer_query_mode(_fake_req("/v1/labels/77074/pressings", "sort=year_asc"), "/v1/labels/{label_id}/pressings", None) == "label_pressings:year_asc"

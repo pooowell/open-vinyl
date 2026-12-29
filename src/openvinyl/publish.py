@@ -55,6 +55,8 @@ TABLES: list[tuple[str, str | None, str | None]] = [
     ("catalog.pressing", None, None),
     ("catalog.album_isrc", None, None),
     ("catalog.album_spotify_id", None, None),
+    ("catalog.artist", None, None),
+    ("catalog.label", None, None),
     ("discogs.release_identifier", None, None),
     ("discogs.release_format", None, None),
     ("discogs.release_company", None, f"entity_type_name in ({COMPANY_ROLES})"),
