@@ -59,7 +59,7 @@ jobs:
     steps:
       - name: Checkout (when no local workdir specified)
         if: inputs.workdir == ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: pooowell/open-vinyl
           ref: ${{ inputs.git_ref }}
