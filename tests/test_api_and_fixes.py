@@ -774,6 +774,46 @@ def test_mcp_tools_declare_read_only_annotations():
         }
 
 
+def test_mcp_tool_parameters_have_descriptions_and_bounds():
+    import asyncio
+
+    server = mcp_server.build(api)
+    tools = asyncio.run(server.list_tools())
+    by_name = {t.name: t for t in tools}
+
+    total_params = 0
+    for tool in tools:
+        assert tool.description and tool.description.strip(), f"Tool {tool.name} is missing a description"
+        props = tool.input_schema.get("properties", {})
+        for pname, pschema in props.items():
+            total_params += 1
+            desc = pschema.get("description")
+            assert desc and desc.strip(), f"Tool {tool.name}.{pname} is missing a schema description"
+            if pname == "limit":
+                assert pschema.get("minimum") == 1, f"{tool.name}.limit missing minimum=1"
+                assert pschema.get("maximum") in (50, 100), f"{tool.name}.limit missing maximum"
+            elif pname == "offset":
+                assert pschema.get("minimum") == 0, f"{tool.name}.offset missing minimum=0"
+            elif pname == "per_query":
+                assert pschema.get("minimum") == 1 and pschema.get("maximum") == 5
+
+    assert total_params == 68
+    assert "fragment" in by_name["find_pressings_by_code"].input_schema["properties"]["runout"]["description"].lower()
+    assert by_name["discover_albums"].input_schema["properties"]["sort"]["enum"] == ["popular", "recent"]
+    assert by_name["list_artist_albums"].input_schema["properties"]["sort"]["enum"] == ["popular", "year_desc", "year_asc"]
+    assert by_name["list_label_pressings"].input_schema["properties"]["sort"]["enum"] == ["year_asc", "year_desc", "id"]
+    for tool_name, param, max_items in [
+        ("lookup_isrc", "isrcs", 50),
+        ("lookup_spotify_albums", "spotify_ids", 50),
+        ("batch_match_albums", "queries", 25),
+        ("batch_lookup_barcodes", "barcodes", 100),
+        ("batch_get_albums", "album_ids", 100),
+        ("batch_get_pressings", "release_ids", 100),
+    ]:
+        pschema = by_name[tool_name].input_schema["properties"][param]
+        assert pschema.get("minItems") == 1 and pschema.get("maxItems") == max_items
+
+
 def test_batch_pressings_validation_partial_results_and_includes(monkeypatch):
     monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
     client = TestClient(api.app, raise_server_exceptions=False)
