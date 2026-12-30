@@ -1186,3 +1186,48 @@ def test_llms_txt_and_new_telemetry_routes(monkeypatch):
     assert telemetry.infer_query_mode(_fake_req("/v1/albums/batch"), "/v1/albums/batch", None) == "batch_albums"
     assert telemetry.infer_query_mode(_fake_req("/v1/artists/45467/albums", "sort=year_desc"), "/v1/artists/{artist_id}/albums", None) == "artist_albums:year_desc"
     assert telemetry.infer_query_mode(_fake_req("/v1/labels/77074/pressings", "sort=year_asc"), "/v1/labels/{label_id}/pressings", None) == "label_pressings:year_asc"
+
+
+def test_album_search_rank_formula_balances_popularity_and_exact_matches(monkeypatch):
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    seen_sql: list[str] = []
+
+    class _FakeCur:
+        def fetchall(self):
+            return []
+
+    class _FakeTx:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def transaction(self):
+            return _FakeTx()
+
+        def execute(self, sql, params=None):
+            seen_sql.append(str(sql))
+            return _FakeCur()
+
+    monkeypatch.setattr(api, "_conn", lambda: _FakeConn())
+    client = TestClient(api.app, raise_server_exceptions=False)
+
+    assert client.get("/v1/albums?q=smashing+pumpkins").status_code == 200
+    assert client.get("/v1/albums/match?q=smashing+pumpkins").status_code == 200
+
+    rank_queries = [s for s in seen_sql if "as rank" in s]
+    assert len(rank_queries) == 2
+    for q in rank_queries:
+        assert "0.12 * similarity(n.q, n.t)" in q
+        assert "case when n.q = n.t then 0.25 else 0 end" in q
+        assert "0.12 * ln(1 + a.vinyl_versions)" in q
+        assert "case when a.release_type = 'album' then 0.06 else 0 end" in q
+

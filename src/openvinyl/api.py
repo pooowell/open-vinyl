@@ -400,6 +400,13 @@ def _caa_rg(rg_gid: Any, size: int = 500) -> str | None:
 
 # --------------------------------------------------------------------------- albums
 
+ALBUM_SEARCH_RANK_SQL = (
+    "word_similarity(n.q, n.t) + 0.12 * similarity(n.q, n.t)"
+    " + case when n.q = n.t then 0.25 else 0 end"
+    " + 0.12 * ln(1 + a.vinyl_versions)"
+    " + case when a.release_type = 'album' then 0.06 else 0 end"
+)
+
 ALBUM_COLS = """a.id, a.kind, a.release_type, a.title, a.artist, a.artist_ids, a.year, a.vinyl_versions, a.genres, a.styles, a.wikidata_genres,
                 a.discogs_master_id, a.main_release_id, a.mb_release_group, a.mb_release_group_source,
                 a.wikidata_qid, a.enwiki_url, a.cover_mb_release, a.cover_image_id"""
@@ -441,16 +448,16 @@ def albums(q: str | None = Query(None, min_length=2, description="artist and/or 
     with _conn() as conn, conn.transaction():
         conn.execute("set local pg_trgm.word_similarity_threshold = 0.5")
         rows = conn.execute(
-            # The index finds candidates; ranking then ignores "the" (so "jay-z blueprint" fits
-            # "jay-z the blueprint"), adds whole-string similarity (so "gorillaz gorillaz" prefers
-            # the self-titled album over "gorillaz demon days"), plus a small boost for albums with
-            # many vinyl versions so the well-known album beats a one-off bootleg.
+            # The index finds candidates; ranking ignores "the" (so "jay-z blueprint" fits
+            # "jay-z the blueprint"), rewards exact full-string matches (so "gorillaz gorillaz"
+            # keeps the self-titled LP #1), balances whole-string similarity against vinyl pressing
+            # count so canonical studio albums outrank short-title obscurities/bootlegs, and gives
+            # full-length LPs a slight tiebreaker over EPs/singles.
             f"""select {ALBUM_COLS}, word_similarity(%(q)s, a.search_text) as score,
-                      word_similarity(n.q, n.t) + 0.3 * similarity(n.q, n.t)
-                        + 0.05 * ln(1 + a.vinyl_versions) as rank
+                      {ALBUM_SEARCH_RANK_SQL} as rank
                   from catalog.album a,
-                       lateral (select regexp_replace(%(q)s, '\\mthe\\M\\s*', '', 'g') as q,
-                                       regexp_replace(a.search_text, '\\mthe\\M\\s*', '', 'g') as t) n
+                       lateral (select trim(regexp_replace(%(q)s, '\\mthe\\M\\s*', '', 'g')) as q,
+                                       trim(regexp_replace(a.search_text, '\\mthe\\M\\s*', '', 'g')) as t) n
                  where %(q)s <%% a.search_text
                  order by rank desc
                  limit %(limit)s""", {"q": q_clean.lower(), "limit": limit}).fetchall()
@@ -682,11 +689,10 @@ def match_albums(
                           left join lateral (
                             select {ALBUM_COLS},
                                    word_similarity(inp.raw_q, a.search_text) as score,
-                                   word_similarity(n.q, n.t) + 0.3 * similarity(n.q, n.t)
-                                     + 0.05 * ln(1 + a.vinyl_versions) as rank
+                                   {ALBUM_SEARCH_RANK_SQL} as rank
                               from catalog.album a,
-                                   lateral (select regexp_replace(inp.raw_q, '\\mthe\\M\\s*', '', 'g') as q,
-                                                   regexp_replace(a.search_text, '\\mthe\\M\\s*', '', 'g') as t) n
+                                   lateral (select trim(regexp_replace(inp.raw_q, '\\mthe\\M\\s*', '', 'g')) as q,
+                                                   trim(regexp_replace(a.search_text, '\\mthe\\M\\s*', '', 'g')) as t) n
                              where inp.raw_q <%% a.search_text
                              order by rank desc
                              limit %(per_query)s
