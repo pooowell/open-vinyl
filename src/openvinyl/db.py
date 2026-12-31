@@ -83,7 +83,11 @@ def open_pool(min_size: int | None = None, max_size: int | None = None) -> Conne
         # Release idle connections promptly so serverless Postgres (Neon) can scale to zero.
         pool_kwargs["max_idle"] = 60.0
     extra_conn: dict[str, Any] = {"connect_timeout": connect_timeout}
-    if stmt_timeout_ms > 0:
+    # Neon/PgBouncer transaction-pooled endpoints reject startup `options` parameters
+    # (e.g. `unsupported startup parameter: statement_timeout`), which causes every
+    # pool connect attempt to fail until PoolTimeout. Only set startup statement_timeout
+    # on direct (non-pooled) connections.
+    if stmt_timeout_ms > 0 and not _is_pooled_url(url) and not on_vercel:
         extra_conn["options"] = f"-c statement_timeout={stmt_timeout_ms}"
     conn_kwargs = _connect_kwargs(url, extra_conn)
     if conn_kwargs:

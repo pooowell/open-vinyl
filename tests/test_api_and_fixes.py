@@ -1262,3 +1262,33 @@ def test_discogs_drop_paths_inlined_and_keyed_db_blip_returns_503(monkeypatch):
     assert client.get(f"/v1/labels/77074/pressings?sort=id&cursor={bad_label_cursor}").status_code == 422
 
 
+def test_open_pool_omits_startup_options_on_pooled_or_vercel_urls(monkeypatch):
+    from openvinyl import db as ov_db
+
+    captured: list[dict] = []
+
+    class _FakePool:
+        closed = False
+        check_connection = staticmethod(lambda conn: None)
+
+        def __init__(self, url, **kwargs):
+            captured.append({"url": url, "kwargs": kwargs})
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(ov_db, "ConnectionPool", _FakePool)
+    monkeypatch.setattr(ov_db, "_pool", None)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pw@ep-test-pooler.us-east-2.aws.neon.tech/neondb")
+    monkeypatch.delenv("VERCEL", raising=False)
+
+    ov_db.open_pool()
+    assert len(captured) == 1
+    conn_kw = captured[0]["kwargs"].get("kwargs", {})
+    assert "options" not in conn_kw
+    assert conn_kw.get("prepare_threshold") is None
+    assert conn_kw.get("connect_timeout") == 5
+    ov_db.close_pool()
+
+
+
