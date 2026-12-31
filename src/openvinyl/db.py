@@ -69,11 +69,23 @@ def open_pool(min_size: int | None = None, max_size: int | None = None) -> Conne
     lo = int(os.environ.get("OPENVINYL_POOL_MIN", default_min)) if min_size is None else min_size
     hi = int(os.environ.get("OPENVINYL_POOL_MAX", default_max)) if max_size is None else max_size
     url = database_url()
-    pool_kwargs: dict[str, Any] = {"min_size": lo, "max_size": hi, "open": True}
+    connect_timeout = int(os.environ.get("OPENVINYL_DB_CONNECT_TIMEOUT", "5"))
+    stmt_timeout_ms = int(os.environ.get("OPENVINYL_DB_STATEMENT_TIMEOUT_MS", "10000"))
+    acquire_timeout = float(os.environ.get("OPENVINYL_POOL_TIMEOUT", "10.0"))
+    pool_kwargs: dict[str, Any] = {
+        "min_size": lo,
+        "max_size": hi,
+        "timeout": acquire_timeout,
+        "check": ConnectionPool.check_connection,
+        "open": True,
+    }
     if on_vercel:
         # Release idle connections promptly so serverless Postgres (Neon) can scale to zero.
         pool_kwargs["max_idle"] = 60.0
-    conn_kwargs = _connect_kwargs(url)
+    extra_conn: dict[str, Any] = {"connect_timeout": connect_timeout}
+    if stmt_timeout_ms > 0:
+        extra_conn["options"] = f"-c statement_timeout={stmt_timeout_ms}"
+    conn_kwargs = _connect_kwargs(url, extra_conn)
     if conn_kwargs:
         pool_kwargs["kwargs"] = conn_kwargs
     _pool = ConnectionPool(url, **pool_kwargs)

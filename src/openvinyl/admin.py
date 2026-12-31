@@ -1156,13 +1156,18 @@ class CallerLabelBody(BaseModel):
     notes: str | None = Field(None, max_length=400)
 
 
+def _normalize_label_match_value(match_type: str, raw: str) -> str:
+    mv = raw.strip()
+    if match_type == "asn" and not mv.upper().startswith("AS"):
+        return f"AS{mv.upper()}"
+    if match_type == "origin_host":
+        return mv.lower()
+    return mv
+
+
 @router.put("/labels", dependencies=[Depends(require_admin)])
 def admin_upsert_label(body: CallerLabelBody) -> dict[str, Any]:
-    mv = body.match_value.strip()
-    if body.match_type == "asn" and not mv.upper().startswith("AS"):
-        mv = f"AS{mv.upper()}"
-    elif body.match_type == "origin_host":
-        mv = mv.lower()
+    mv = _normalize_label_match_value(body.match_type, body.match_value)
     with _conn() as conn:
         row = conn.execute(
             """insert into ops.caller_label (match_type, match_value, label, notes)
@@ -1183,10 +1188,11 @@ def admin_delete_label(
     match_type: Literal["caller_hash", "origin_host", "asn", "ua_prefix"] = Query(...),
     match_value: str = Query(..., min_length=1, max_length=160),
 ) -> dict[str, Any]:
+    mv = _normalize_label_match_value(match_type, match_value)
     with _conn() as conn:
         n = conn.execute(
             "delete from ops.caller_label where match_type = %s and match_value = %s",
-            (match_type, match_value.strip()),
+            (match_type, mv),
         ).rowcount
         conn.commit()
     return {"deleted": int(n or 0)}

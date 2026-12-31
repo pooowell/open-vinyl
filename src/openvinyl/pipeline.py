@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import time
 import urllib.error
@@ -23,9 +22,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from openvinyl import db, discogs, musicbrainz
+from openvinyl import __version__, db, discogs, musicbrainz
 
-USER_AGENT = "open-vinyl/0.2 (open-source vinyl catalog; https://openvinyl.dev)"
+USER_AGENT = f"open-vinyl/{__version__} (open-source vinyl catalog; https://openvinyl.dev)"
 DISCOGS_DOWNLOAD_BASE = "https://data.discogs.com/?download="
 MB_FULLEXPORT_BASE = "https://data.metabrainz.org/pub/musicbrainz/data/fullexport"
 MB_FILES = ("mbdump.tar.bz2", "mbdump-cover-art-archive.tar.bz2")

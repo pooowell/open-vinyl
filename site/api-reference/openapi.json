@@ -12,7 +12,7 @@
           "Albums"
         ],
         "summary": "Find albums",
-        "description": "Find albums by text (`q`), by `barcode`, by `isrc` (1–50 comma-separated 12-character recording ISRCs), or by `spotify_id` (1–50 comma-separated 22-character Spotify album IDs via MusicBrainz CC0 URL links). All four return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nWith `spotify_id`, returns each requested Spotify album ID alongside matching vinyl `albums` from MusicBrainz CC0 URL relationships.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
+        "description": "Find albums by text (`q`), by `barcode`, by `isrc` (1\u201350 comma-separated 12-character recording ISRCs), or by `spotify_id` (1\u201350 comma-separated 22-character Spotify album IDs via MusicBrainz CC0 URL links). All four return the same album cards.\n\nWith a barcode, each album also carries `pressings`: the pressings that have that barcode. Apps that only need the album (title, artist, cover) can ignore them. `match` tells you how far the barcode got: `one_pressing`, `one_album`, `several_albums` or `none`. 99.2% of Discogs vinyl barcodes land on a single album.\n\nWith `isrc`, returns each requested ISRC alongside its canonical MusicBrainz `recording_mbid`, `track_title`, and matching vinyl `albums`.\n\nWith `spotify_id`, returns each requested Spotify album ID alongside matching vinyl `albums` from MusicBrainz CC0 URL relationships.\n\nText search matches artist and title in any order, ignores \"the\", and ranks well-known albums above one-off releases with a similar name.",
         "operationId": "albums_v1_albums_get",
         "parameters": [
           {
@@ -23,7 +23,8 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "minLength": 2
+                  "minLength": 2,
+                  "maxLength": 200
                 },
                 {
                   "type": "null"
@@ -41,7 +42,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 64
                 },
                 {
                   "type": "null"
@@ -368,7 +370,7 @@
           "Albums"
         ],
         "summary": "Batch look up barcodes (pressing-aware)",
-        "description": "Resolve 1 to 100 UPC/EAN barcodes in a single request and one set-based database pass. Returns per-barcode `match` specificity (`one_pressing`, `one_album`, `several_albums`, `none`), 1980s WEA 11/12-digit check-digit fallback metadata, and (when `include_pressings=true`) the matched pressings per album—designed for rapid multi-sleeve scanning and unknown-barcode rechecks without burning rate-limit tokens.",
+        "description": "Resolve 1 to 100 UPC/EAN barcodes in a single request and one set-based database pass. Returns per-barcode `match` specificity (`one_pressing`, `one_album`, `several_albums`, `none`), 1980s WEA 11/12-digit check-digit fallback metadata, and (when `include_pressings=true`) the matched pressings per album\u2014designed for rapid multi-sleeve scanning and unknown-barcode rechecks without burning rate-limit tokens.",
         "operationId": "batch_barcodes_v1_barcodes_batch_post",
         "requestBody": {
           "content": {
@@ -412,7 +414,7 @@
           "Albums"
         ],
         "summary": "Batch get albums by ID",
-        "description": "Fetch 1 to 100 vinyl albums in a single set-based request by Open Vinyl album ID (`m…`, `g…`, `r…`) or integer Discogs master ID (normalized to `m<id>`). Returns partial results cleanly (`found` + `not_found`) without failing the batch on missing IDs. Pass `include: ['tracklist']` to embed each album's main vinyl tracklist.",
+        "description": "Fetch 1 to 100 vinyl albums in a single set-based request by Open Vinyl album ID (`m\u2026`, `g\u2026`, `r\u2026`) or integer Discogs master ID (normalized to `m<id>`). Returns partial results cleanly (`found` + `not_found`) without failing the batch on missing IDs. Pass `include: ['tracklist']` to embed each album's main vinyl tracklist.",
         "operationId": "batch_albums_v1_albums_batch_post",
         "requestBody": {
           "content": {
@@ -807,7 +809,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 64
                 },
                 {
                   "type": "null"
@@ -825,7 +828,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 200
                 },
                 {
                   "type": "null"
@@ -843,7 +847,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 200
                 },
                 {
                   "type": "null"
@@ -861,7 +866,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 200
                 },
                 {
                   "type": "null"
@@ -879,7 +885,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 200
                 },
                 {
                   "type": "null"
@@ -897,7 +904,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 200
                 },
                 {
                   "type": "null"
@@ -915,7 +923,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 100
                 },
                 {
                   "type": "null"
@@ -931,7 +940,9 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1880
                 },
                 {
                   "type": "null"
@@ -985,7 +996,7 @@
           "Pressings"
         ],
         "summary": "Batch get pressings by Discogs release ID",
-        "description": "Fetch 1 to 100 vinyl pressings in a single set-based database pass by Discogs release ID. Returns partial results cleanly (`found` + `not_found`) with normalized pressing fields, parent album metadata (genres, styles, release_type, cover art URLs), and color/edition flags—ideal for importing or enriching Discogs collections and CSV exports without N+1 calls.\n\nDefault responses stay compact; pass `include` with any of `tracklist`, `identifiers`, `manufacturing`, or `derived` to embed deep fields in the same round-trip.",
+        "description": "Fetch 1 to 100 vinyl pressings in a single set-based database pass by Discogs release ID. Returns partial results cleanly (`found` + `not_found`) with normalized pressing fields, parent album metadata (genres, styles, release_type, cover art URLs), and color/edition flags\u2014ideal for importing or enriching Discogs collections and CSV exports without N+1 calls.\n\nDefault responses stay compact; pass `include` with any of `tracklist`, `identifiers`, `manufacturing`, or `derived` to embed deep fields in the same round-trip.",
         "operationId": "batch_pressings_v1_pressings_batch_post",
         "requestBody": {
           "content": {
@@ -1084,6 +1095,7 @@
             "schema": {
               "type": "string",
               "minLength": 2,
+              "maxLength": 200,
               "description": "artist name",
               "title": "Q"
             },
@@ -1345,6 +1357,7 @@
             "schema": {
               "type": "string",
               "minLength": 2,
+              "maxLength": 200,
               "description": "record label name, e.g. 'Blue Note'",
               "title": "Q"
             },
@@ -1829,7 +1842,7 @@
             "maxItems": 100,
             "minItems": 1,
             "title": "Ids",
-            "description": "1 to 100 Open Vinyl album IDs (m…, g…, r…) or integer Discogs master IDs"
+            "description": "1 to 100 Open Vinyl album IDs (m\u2026, g\u2026, r\u2026) or integer Discogs master IDs"
           },
           "include": {
             "items": {
@@ -2063,7 +2076,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "ov_live_…",
+        "bearerFormat": "ov_live_\u2026",
         "description": "Optional. Keys raise the rate limit; without one, requests are limited per IP."
       }
     }
@@ -2072,16 +2085,6 @@
     {},
     {
       "apiKey": []
-    }
-  ],
-  "servers": [
-    {
-      "url": "https://api.openvinyl.dev",
-      "description": "Open Vinyl API"
-    },
-    {
-      "url": "http://127.0.0.1:8000",
-      "description": "self-hosted (openvinyl serve)"
     }
   ]
 }

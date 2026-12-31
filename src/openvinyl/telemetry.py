@@ -54,10 +54,6 @@ def reset_request_context(token: contextvars.Token[RequestOutcome | None]) -> No
     _outcome_var.reset(token)
 
 
-def get_outcome() -> RequestOutcome | None:
-    return _outcome_var.get()
-
-
 def record_result_count(count: int | None) -> None:
     if (ctx := _outcome_var.get()) is not None and count is not None:
         ctx.result_count = max(0, int(count))
@@ -663,7 +659,13 @@ def write_event(event: TelemetryEvent) -> None:
                               limited  = account.api_usage.limited + excluded.limited""",
                     (event.key_id, day, is_allowed, is_limited),
                 )
-                conn.execute("update account.api_key set last_used_at = now() where id = %s", (event.key_id,))
+                conn.execute(
+                    """update account.api_key
+                          set last_used_at = now()
+                        where id = %s
+                          and (last_used_at is null or last_used_at < now() - interval '1 minute')""",
+                    (event.key_id,),
+                )
     except Exception as exc:
         # Fail-open: never surface telemetry errors to API callers.
         print(f"telemetry write failed: {exc!r}", flush=True)

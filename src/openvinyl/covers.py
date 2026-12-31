@@ -131,21 +131,6 @@ def backfill(limit: int, workers: int = 4, log: Callable[[str], None] = print) -
     return {"embedded": done, "failed": failed, "seconds": time.monotonic() - started}
 
 
-def similar(image: bytes, k: int = 10) -> list[tuple]:
-    """Covers closest to a photo: (discogs release id, mb release gid, title, cosine similarity)."""
-    vec = embed_images([image])[0]
-    with db.connect() as conn:
-        return conn.execute(
-            """select x.discogs_id, mr.gid, mr.name, 1 - (e.embedding <=> %s::vector) as similarity
-                 from (select * from cover.embedding order by embedding <=> %s::vector limit %s) e
-                 join musicbrainz.release mr on mr.id = e.mb_release_id
-                 join musicbrainz.discogs_xref x on x.mb_entity = 'release' and x.discogs_entity = 'release'
-                                                and x.mb_id = e.mb_release_id
-                order by similarity desc""",
-            (str(vec), str(vec), k),
-        ).fetchall()
-
-
 def similar_albums(image: bytes, k: int = 10, pool: int = 200) -> list[dict]:
     """Albums whose covers look like the photo.
 
@@ -154,7 +139,7 @@ def similar_albums(image: bytes, k: int = 10, pool: int = 200) -> list[dict]:
     are shared across most pressings, so a photo identifies the album, not the pressing.
     """
     vec = str(embed_images([image])[0])
-    with db.connect() as conn:
+    with db.connection() as conn:
         rows = conn.execute(
             """with near as (
                    select e.mb_release_id, 1 - (e.embedding <=> %(v)s::vector) as similarity

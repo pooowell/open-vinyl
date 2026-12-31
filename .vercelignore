@@ -1,7 +1,6 @@
 /data/
 /site/
 /tests/
-/docs/
 /.venv/
 __pycache__/
 *.pyc

@@ -176,8 +176,8 @@ def _copy_in_chunks(
         raw_bounds = [r[0] for r in local.execute(
             f"""select k from (select "{key}" as k, row_number() over (order by "{key}") as rn
                                  from {src_table} {filt}) s where rn % {CHUNK_ROWS} = 1""").fetchall()]
-        # Deduplicate strictly increasing boundaries so multi-row keys never overlap across adjacent chunks.
-        bounds = sorted(set(raw_bounds))
+        # Deduplicate while preserving PostgreSQL's exact collation order for chunk range predicates.
+        bounds = list(dict.fromkeys(raw_bounds))
     if not bounds:
         return 0
     total = 0

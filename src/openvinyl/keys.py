@@ -76,28 +76,50 @@ class _UpstashLimiter:
         self.url = url.rstrip("/")
         self.token = token
         self.timeout = timeout
+        self._client = None
+        try:
+            import httpx  # bundled via mcp/fastapi stack; reuses persistent TLS keep-alive pool
+            self._client = httpx.Client(
+                base_url=self.url,
+                headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+                timeout=self.timeout,
+                limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+            )
+        except Exception:
+            self._client = None
 
-    def increment(self, caller_id: str, minute_bucket: int, day: str) -> tuple[int, int]:
+    def increment(self, caller_id: str, minute_bucket: int, day: str, *, include_daily: bool = True) -> tuple[int, int]:
         min_key = f"ov:rl:m:{caller_id}:{minute_bucket}"
-        day_key = f"ov:rl:d:{caller_id}:{day}"
-        payload = json.dumps([
+        commands: list[list[Any]] = [
             ["INCR", min_key],
             ["EXPIRE", min_key, 120, "NX"],
-            ["INCR", day_key],
-            ["EXPIRE", day_key, 172800, "NX"],
-        ]).encode("utf-8")
-        req = urllib.request.Request(
-            f"{self.url}/pipeline",
-            data=payload,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return int(data[0]["result"]), int(data[2]["result"])
+        ]
+        if include_daily:
+            day_key = f"ov:rl:d:{caller_id}:{day}"
+            commands.extend([
+                ["INCR", day_key],
+                ["EXPIRE", day_key, 172800, "NX"],
+            ])
+        payload = json.dumps(commands).encode("utf-8")
+        if self._client is not None:
+            resp = self._client.post("/pipeline", content=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        else:
+            req = urllib.request.Request(
+                f"{self.url}/pipeline",
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        min_count = int(data[0]["result"])
+        day_count = int(data[2]["result"]) if include_daily and len(data) > 2 else 0
+        return min_count, day_count
 
 
 class RateLimiter:
@@ -264,7 +286,14 @@ class RateLimiter:
         minute_bucket = ts // 60
         minute_reset = (minute_bucket + 1) * 60
         try:
-            min_count, day_count = upstash.increment(caller.id, minute_bucket, day)
+            if caller.per_day is None:
+                try:
+                    min_count, day_count = upstash.increment(caller.id, minute_bucket, day, include_daily=False)
+                except TypeError:
+                    # Backwards compatibility for custom test stubs with 3-arg increment()
+                    min_count, day_count = upstash.increment(caller.id, minute_bucket, day)
+            else:
+                min_count, day_count = upstash.increment(caller.id, minute_bucket, day)
         except Exception as e:
             print(f"upstash rate-limit fallback: {e!r}", flush=True)
             return None

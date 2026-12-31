@@ -13,12 +13,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
+import psycopg
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+from psycopg_pool import PoolTimeout
 from pydantic import Field
 
 from openvinyl import telemetry
@@ -72,6 +74,11 @@ def build(api: Any) -> MCPServer:
         except HTTPException as e:  # an API error becomes a tool error (isError) the agent can read
             telemetry.record_mcp_tool(tool_name, is_error=True, error_detail=f"{e.status_code}: {e.detail}")
             raise ToolError(f"{e.status_code}: {e.detail}") from None
+        except (psycopg.OperationalError, PoolTimeout) as exc:
+            detail = f"{type(exc).__name__}: {str(exc)[:180]}"
+            telemetry.record_error("db_unavailable", detail)
+            telemetry.record_mcp_tool(tool_name, is_error=True, error_detail=f"503: {detail}")
+            raise ToolError("503: Catalog database is temporarily unavailable. Please retry in a moment.") from None
 
     @server.tool(title="Look up a barcode", annotations=READ_ONLY_ANNOTATIONS)
     def lookup_barcode(

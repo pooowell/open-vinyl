@@ -247,7 +247,7 @@ def test_cache_control_headers_for_catalog_health_and_private_routes():
 
     r_health = _FakeResp(200)
     api._apply_cache_headers(_FakeReq("/v1/health"), r_health, authenticated=False)
-    assert "s-maxage=60" in r_health.headers["Cache-Control"]
+    assert r_health.headers["Cache-Control"] == "no-store"
 
     r_me = _FakeResp(200)
     api._apply_cache_headers(_FakeReq("/v1/me"), r_me, authenticated=True)
@@ -1230,4 +1230,35 @@ def test_album_search_rank_formula_balances_popularity_and_exact_matches(monkeyp
         assert "case when n.q = n.t then 0.25 else 0 end" in q
         assert "0.12 * ln(1 + a.vinyl_versions)" in q
         assert "case when a.release_type = 'album' then 0.06 else 0 end" in q
+
+
+def test_discogs_drop_paths_inlined_and_keyed_db_blip_returns_503(monkeypatch):
+    import base64
+    import json
+    import psycopg
+    from openvinyl import discogs
+
+    assert discogs.drop_paths("artists") == []
+    assert discogs.drop_paths("labels") == [["contactinfo"]]
+    assert len(discogs.drop_paths("masters")) == 5
+    assert len(discogs.drop_paths("releases")) == 7
+
+    # Keyed request hitting OperationalError during limiter.check must return 503 + Retry-After, not 500.
+    class _BrokenLimiter:
+        def check(self, *args, **kwargs):
+            raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(api, "limiter", _BrokenLimiter())
+    client = TestClient(api.app, raise_server_exceptions=False)
+    r = client.get("/v1/albums?q=pink+floyd", headers={"Authorization": "Bearer ov_live_fake"})
+    assert r.status_code == 503
+    assert r.headers.get("retry-after") == "2"
+
+    # Boolean pagination cursors must fail cleanly with 422 instead of passing isinstance(..., int).
+    monkeypatch.setattr(api, "limiter", RateLimiter(require_keys=False))
+    bad_cursor = base64.urlsafe_b64encode(json.dumps({"s": "popular", "id": "m1", "v": True}).encode()).decode().rstrip("=")
+    assert client.get(f"/v1/artists/45467/albums?sort=popular&cursor={bad_cursor}").status_code == 422
+    bad_label_cursor = base64.urlsafe_b64encode(json.dumps({"s": "id", "id": True}).encode()).decode().rstrip("=")
+    assert client.get(f"/v1/labels/77074/pressings?sort=id&cursor={bad_label_cursor}").status_code == 422
+
 

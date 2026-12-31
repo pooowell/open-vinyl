@@ -10,7 +10,7 @@ stream-parsed: one record at a time, constant memory. Each load:
 
 A failed load rolls back completely, so the previous data stays in place.
 
-Which fields are stored where comes from docs/field-decisions.json:
+Which fields are stored where is defined by `DROP_FIELDS` below:
 Core/Keep fields map to columns below; Drop fields are removed from `raw`.
 """
 
@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import re
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -32,7 +31,28 @@ from openvinyl import db
 
 REPO = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO / "data"
-DECISIONS = REPO / "docs" / "field-decisions.json"
+
+# Fields stripped from raw jsonb during monthly Discogs XML ingest (originally docs/field-decisions.json).
+DROP_FIELDS: dict[str, tuple[str, ...]] = {
+    "artists": (),
+    "labels": ("contactinfo",),
+    "masters": (
+        "videos/video@duration",
+        "videos/video@src",
+        "videos/video@embed",
+        "videos/video/title",
+        "videos/video/description",
+    ),
+    "releases": (
+        "companies/company/entity_type",
+        "videos/video/title",
+        "videos/video@src",
+        "videos/video@duration",
+        "videos/video@embed",
+        "videos/video/description",
+        "companies/company/catno",
+    ),
+}
 
 VINYL_FORMATS = {"Vinyl"}  # keep a release if ANY of its formats is in this set
 BATCH = 5000
@@ -74,17 +94,17 @@ def to_obj(el: ET.Element):
 
 def drop_paths(entity: str) -> list[list[str]]:
     """Field paths marked Drop, split into steps. 'videos/video@src' -> ['videos', 'video', '@src']."""
-    files = json.loads(DECISIONS.read_text())["files"]
+    if entity not in DROP_FIELDS:
+        raise KeyError(f"unknown Discogs entity: {entity}")
     out = []
-    for path, tier in files[entity].items():
-        if tier == "drop":
-            steps = []
-            for seg in path.split("/"):
-                name, _, attr = seg.partition("@")
-                steps.append(name)
-                if attr:
-                    steps.append("@" + attr)
-            out.append(steps)
+    for path in DROP_FIELDS[entity]:
+        steps = []
+        for seg in path.split("/"):
+            name, _, attr = seg.partition("@")
+            steps.append(name)
+            if attr:
+                steps.append("@" + attr)
+        out.append(steps)
     return out
 
 
