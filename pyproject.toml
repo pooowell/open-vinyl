@@ -1,6 +1,6 @@
 [project]
 name = "openvinyl"
-version = "0.2.0"
+version = "1.0.0"
 description = "Open-source vinyl catalog API, MCP server, and CC0 data pipeline built from Discogs and MusicBrainz."
 readme = "README.md"
 license = "Apache-2.0"

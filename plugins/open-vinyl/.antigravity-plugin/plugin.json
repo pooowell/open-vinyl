@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "open-vinyl",
   "displayName": "Open Vinyl",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Look up 8.1M vinyl pressings and 3.94M albums by barcode, song ISRC, Spotify album URL, catalog number, or runout etching over free CC0 open data.",
   "logo": "assets/logo.svg",
   "author": {
