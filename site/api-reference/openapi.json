@@ -2086,5 +2086,15 @@
     {
       "apiKey": []
     }
+  ],
+  "servers": [
+    {
+      "url": "https://api.openvinyl.dev",
+      "description": "Open Vinyl API"
+    },
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "self-hosted (openvinyl serve)"
+    }
   ]
 }
